@@ -1,0 +1,223 @@
+"""Database tables (Django's models.py). After a change, create a migration with Alembic."""
+
+import secrets
+from datetime import datetime
+from decimal import Decimal
+from enum import StrEnum
+from typing import Any
+
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.database import Base
+
+
+class PostType(StrEnum):
+    CAROUSEL = "carousel"
+    REEL = "reel"
+
+
+class PostStatus(StrEnum):
+    """The life of a post (ARCHITECTURE.md, section 4). Jobs pick their work by status."""
+
+    PLANNED = "planned"
+    SYNCED = "synced"
+    INPUT_ERROR = "input_error"
+    PREPARING = "preparing"
+    PREPARE_FAILED = "prepare_failed"
+    PREPARED = "prepared"  # low-resolution preview exists
+    AWAITING_APPROVAL = "awaiting_approval"
+    DISAPPROVED = "disapproved"
+    APPROVED = "approved"
+    READY = "ready"  # full-quality version exists; only these are published
+    PUBLISHING = "publishing"
+    PUBLISH_FAILED = "publish_failed"
+    PUBLISHED = "published"
+    TRACKED = "tracked"
+    SKIPPED = "skipped"
+
+
+class Decision(StrEnum):
+    APPROVED = "approved"
+    DISAPPROVED = "disapproved"
+
+
+class AssetKind(StrEnum):
+    SLIDE = "slide"
+    REEL = "reel"
+    INSTAGRAM_CAPTION = "instagram_caption"  # captions include their hashtags
+    FACEBOOK_CAPTION = "facebook_caption"
+
+
+class Quality(StrEnum):
+    PREVIEW = "preview"
+    FINAL = "final"
+
+
+def choices(enum: type[StrEnum], name: str) -> Enum:
+    """Text column limited to the enum's values (Django's choices, but the database checks it too).
+
+    Alembic doesn't notice new values: write that migration's CHECK change by hand.
+    """
+    return Enum(
+        enum,
+        name=name,
+        native_enum=False,
+        create_constraint=True,
+        length=30,
+        values_callable=lambda e: [member.value for member in e],
+    )
+
+
+class TimestampMixin:
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class Business(TimestampMixin, Base):
+    """One client."""
+
+    __tablename__ = "businesses"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    industry: Mapped[str] = mapped_column(String(50))  # matches a folder in packs/
+    timezone: Mapped[str] = mapped_column(String(64))
+    sheet_id: Mapped[str | None] = mapped_column(String(200))
+    drive_folder_id: Mapped[str | None] = mapped_column(String(200))
+    approval_mode: Mapped[str] = mapped_column(String(20))  # where approvals happen: web or whatsapp
+    monthly_ai_limit_usd: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+
+    brand_profile: Mapped["BrandProfile"] = relationship(
+        back_populates="business", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class BrandProfile(TimestampMixin, Base):
+    """That client's identity. Exactly one per business."""
+
+    __tablename__ = "brand_profiles"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    business_id: Mapped[int] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), unique=True)
+    facts: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    services: Mapped[list[str]] = mapped_column(JSONB)
+    tone: Mapped[str] = mapped_column(Text)
+    language: Mapped[str] = mapped_column(String(50))
+    closing_line: Mapped[str] = mapped_column(Text)
+    hashtags: Mapped[list[str]] = mapped_column(JSONB)
+    banned_claims: Mapped[list[str]] = mapped_column(JSONB)
+    colours: Mapped[dict[str, str]] = mapped_column(JSONB)
+    fonts: Mapped[dict[str, str]] = mapped_column(JSONB)
+    logo: Mapped[str | None] = mapped_column(String(500))
+    style_guide: Mapped[str] = mapped_column(Text)
+    extra_instructions: Mapped[str] = mapped_column(Text)
+    approver_number: Mapped[str | None] = mapped_column(String(15))
+    posting_times: Mapped[list[str]] = mapped_column(JSONB)  # "HH:MM" in the business's timezone
+
+    business: Mapped[Business] = relationship(back_populates="brand_profile")
+
+
+class Post(TimestampMixin, Base):
+    """One planned post, usually from one row of the business's Sheet."""
+
+    __tablename__ = "posts"
+    __table_args__ = (
+        # A bad Sheet row is still saved, so its error can be shown. Any other post needs both values.
+        CheckConstraint(
+            "status IN ('planned', 'input_error', 'skipped') OR (type IS NOT NULL AND scheduled_at IS NOT NULL)",
+            name="type_and_time_set",
+        ),
+        Index("ix_posts_status_scheduled_at", "status", "scheduled_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    business_id: Mapped[int] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    topic: Mapped[str] = mapped_column(String(300))
+    type: Mapped[PostType | None] = mapped_column(choices(PostType, "type"))
+    scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # always timezone-aware
+    notes: Mapped[str] = mapped_column(Text, default="")
+    drive_folder: Mapped[str | None] = mapped_column(String(300))
+    urgent: Mapped[bool] = mapped_column(default=False)
+    status: Mapped[PostStatus] = mapped_column(choices(PostStatus, "status"), default=PostStatus.PLANNED)
+    error: Mapped[str | None] = mapped_column(Text)  # why it is input_error or ..._failed
+    sheet_row: Mapped[int | None]
+
+    business: Mapped[Business] = relationship()
+    approvals: Mapped[list["Approval"]] = relationship(
+        back_populates="post", cascade="all, delete-orphan", passive_deletes=True, order_by="Approval.round"
+    )
+    assets: Mapped[list["GeneratedAsset"]] = relationship(
+        back_populates="post", cascade="all, delete-orphan", passive_deletes=True, order_by="GeneratedAsset.position"
+    )
+
+
+MAX_ROUNDS = 3  # the first version plus 2 remakes
+
+
+class Approval(TimestampMixin, Base):
+    """One round of asking for approval. Created when we ask; decision stays empty until they answer."""
+
+    __tablename__ = "approvals"
+    __table_args__ = (
+        UniqueConstraint("post_id", "round"),
+        CheckConstraint(f"round BETWEEN 1 AND {MAX_ROUNDS}", name="round_limit"),
+        CheckConstraint("(decision IS NULL) = (decided_at IS NULL)", name="decided_at_matches_decision"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    post_id: Mapped[int] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"))
+    round: Mapped[int] = mapped_column(default=1)  # shows the GeneratedAssets with this version
+    # Random part of the approve page's link. Anyone who has it can decide, so never log it.
+    token: Mapped[str] = mapped_column(String(64), unique=True, default=lambda: secrets.token_urlsafe(32))
+    decision: Mapped[Decision | None] = mapped_column(choices(Decision, "decision"))
+    reason: Mapped[str] = mapped_column(Text, default="")  # why not, or an optional comment when approved
+    decided_by: Mapped[str | None] = mapped_column(String(200))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    post: Mapped[Post] = relationship(back_populates="approvals")
+
+
+class GeneratedAsset(TimestampMixin, Base):
+    """Something the system made for a post: a slide, a Reel or a caption.
+
+    Each version is a complete set. When a remake changes one slide, copy the other rows to the new
+    version. Never edit a version after asking for approval: people approve exactly what they saw.
+    """
+
+    __tablename__ = "generated_assets"
+    __table_args__ = (
+        UniqueConstraint("post_id", "version", "quality", "kind", "position"),
+        CheckConstraint("version >= 1 AND position >= 1", name="numbers_start_at_1"),
+        CheckConstraint(
+            "(kind IN ('slide', 'reel') AND file_url IS NOT NULL AND text IS NULL)"
+            " OR (kind NOT IN ('slide', 'reel') AND text IS NOT NULL AND file_url IS NULL)",
+            name="file_or_text",
+        ),
+        CheckConstraint("starts_with(file_url, 'https://')", name="file_url_is_https"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    post_id: Mapped[int] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"))
+    version: Mapped[int] = mapped_column(default=1)
+    quality: Mapped[Quality] = mapped_column(choices(Quality, "quality"), default=Quality.PREVIEW)
+    kind: Mapped[AssetKind] = mapped_column(choices(AssetKind, "kind"))
+    position: Mapped[int] = mapped_column(default=1)  # slide order
+    file_url: Mapped[str | None] = mapped_column(String(1000))  # public link: Meta downloads from it
+    text: Mapped[str | None] = mapped_column(Text)
+
+    post: Mapped[Post] = relationship(back_populates="assets")

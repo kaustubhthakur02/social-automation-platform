@@ -1,14 +1,33 @@
+import secrets
 from html import escape
 from typing import Annotated
 
 from fastapi import FastAPI, Form
 from fastapi.responses import HTMLResponse
+from starlette.middleware.sessions import SessionMiddleware
 
+from app.approvals import router as approvals_router
+from app.auth import require_login
+from app.auth import router as auth_router
+from app.businesses import router as businesses_router
+from app.config import settings
 from app.publisher import PublishError, publish_facebook, publish_image
 from app.webhook import router as webhook_router
 
 app = FastAPI(title="Social Automation")
+app.middleware("http")(require_login)
+# Added last so it runs first: require_login needs the session it loads
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=settings.session_secret or secrets.token_urlsafe(32),
+    max_age=14 * 24 * 60 * 60,  # stay logged in for 14 days
+    same_site="lax",  # other websites can't submit forms as you
+    https_only=settings.cookie_secure,
+)
+app.include_router(auth_router)
 app.include_router(webhook_router)
+app.include_router(businesses_router)
+app.include_router(approvals_router)
 
 PAGE = """<!doctype html>
 <html><head><meta charset="utf-8"><title>KriyoLabs Social Automation</title>
@@ -22,6 +41,7 @@ PAGE = """<!doctype html>
  .good{{background:#dcfce7}} .bad{{background:#fee2e2}}
  .where label{{display:inline-block;margin-right:18px}}
 </style></head><body>
+<form method="post" action="/logout" style="float:right"><a href="/docs">API docs</a> <button>Log out</button></form>
 <h1>KriyoLabs Social Automation</h1>
 <p>Review the post below. It is published to the connected Instagram Business account and
 Facebook Page only after you press <b>Approve and publish</b>.</p>

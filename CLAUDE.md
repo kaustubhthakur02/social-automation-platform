@@ -1,0 +1,32 @@
+# Social automation platform
+
+FastAPI + SQLAlchemy 2 + Alembic + Postgres 17. Python 3.12, managed with uv.
+
+## Commands (run from this folder)
+
+- `docker compose up -d`: start Postgres
+- `uv run alembic upgrade head`: apply migrations
+- `uv run alembic revision --autogenerate -m "message"`: new migration after changing `models.py`; read it before applying. Autogenerate misses changes to CHECK constraints, including new enum values: write those by hand
+- `uv run fastapi dev src/app/main.py`: run the app, docs at http://127.0.0.1:8000/docs
+- `uv run python -m app.auth`: set or change the admin password, then restart the app
+- `uv run python scripts/sample_post.py`: add a made-up post and print its approve link
+- `uv run pytest` and `uv run ruff check`: run both before every commit
+
+## Structure
+
+- `src/app/config.py` settings, `database.py` session, `models.py` tables, `schemas.py` API input and output
+- `src/app/auth.py` admin login; every path needs it unless listed in `PUBLIC_PATHS`
+- `src/app/businesses.py` business and brand profile routes
+- `src/app/approvals.py` asks for approval and serves the approve page (`templates/approve.html`)
+- `src/app/publisher.py` Instagram and Facebook, `whatsapp.py` sending, `webhook.py` receiving
+- `migrations/` Alembic; `tests/` use a separate `<POSTGRES_DB>_test` database
+
+## Rules
+
+- This repo is public. Never commit `.env`, tokens, client photos, client brand data or phone numbers.
+- Never publish a post without approval. Publishing must check that the latest `Approval` is approved.
+- Never change a `GeneratedAsset` version after asking for approval: make a new version.
+- An approve link lets anyone who has it decide: never log or share one.
+- Keep code the same for every business: differences belong in the brand profile or the industry pack.
+- Add a path to `PUBLIC_PATHS` only if it does its own check (a token or a signature).
+- Posting times are "HH:MM" in the business's own timezone.

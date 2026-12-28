@@ -6,7 +6,7 @@ from sqlalchemy import select, text
 
 from app import writer
 from app.ai import AiError, Answer, Usage
-from app.checker import Carousel, Slide
+from app.checker import PostText, Slide
 from app.models import (
     AssetKind,
     GeneratedAsset,
@@ -18,7 +18,7 @@ from app.models import (
 )
 
 CAPTION = "word " * 60
-GOOD = Carousel(
+GOOD = PostText(
     slides=[Slide(headline=f"Point {n}", body="Brush twice a day.") for n in range(1, 6)],
     instagram_caption=CAPTION,
     facebook_caption=CAPTION,
@@ -176,7 +176,20 @@ def test_reels_are_not_written(client, db, ai, planned):
     planned.type = PostType.REEL
     db.commit()
     response = write(client, db, planned)
-    assert response.status_code == 409 and "Only carousels" in response.text
+    assert response.status_code == 409 and "write Reels yet" in response.text
+
+
+def test_single_image(client, db, ai, planned):
+    planned.type = PostType.SINGLE
+    db.commit()
+    one = PostText.model_validate_json(GOOD)
+    one.slides = one.slides[:1]
+    ai.answers = [GOOD, one.model_dump_json()]  # five slides are wrong for this type
+    write(client, db, planned)
+    assert "it must be exactly 1" in ai.requests[1] and "single-image post" in ai.instructions
+    assert planned.status is PostStatus.PLANNED and texts(db) == ["Point 1\nBrush twice a day."]
+    page = client.get(f"/posts/{planned.id}").text
+    assert "Single image" in page and "Text on the image" in page
 
 
 def test_monthly_limit(client, db, ai, planned):

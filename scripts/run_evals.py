@@ -19,7 +19,7 @@ from pathlib import Path
 from app.ai import AiError
 from app.config import settings
 from app.prompts import Brand, PackError
-from app.writer import Context, Step, write_carousel
+from app.writer import Context, Step, write_post_text
 
 EVALS = Path(__file__).parent.parent / "evals"
 RESULTS = EVALS / "results"
@@ -29,19 +29,20 @@ AT_ONCE = 10
 def run_topic(brand: Brand, sample: dict, model: str) -> dict:
     steps: list[Step] = []
     start = time.monotonic()
-    problems, carousel, attempts, version = [], None, 0, ""
+    problems, post_text, attempts, version = [], None, 0, ""
     try:
-        result = write_carousel(Context(brand, sample["topic"], sample["notes"], steps.append, model))
+        result = write_post_text(Context(brand, sample["topic"], sample["notes"], steps.append, sample.get("type", "carousel"), model))
     except (AiError, PackError) as error:
         problems = [str(error)]
     else:
         problems, attempts, version = list(result.problems), result.attempts, result.prompt.version
-        carousel = result.carousel.model_dump() if result.carousel else None
-        text = json.dumps(carousel, ensure_ascii=False).lower()
-        if carousel and not any(word in text for word in sample["mention"]):
+        post_text = result.post_text.model_dump() if result.post_text else None
+        text = json.dumps(post_text, ensure_ascii=False).lower()
+        if post_text and not any(word in text for word in sample["mention"]):
             problems.append(f"Never mentions any of: {', '.join(sample['mention'])}")
     return {
         "topic": sample["topic"],
+        "type": sample.get("type", "carousel"),
         "passed": not problems,
         "first_try": not problems and attempts == 1,
         "attempts": attempts,
@@ -49,7 +50,7 @@ def run_topic(brand: Brand, sample: dict, model: str) -> dict:
         "cost_usd": str(sum((step.cost_usd for step in steps), Decimal(0))),
         "problems": problems,
         "prompt_version": version,
-        "carousel": carousel,
+        "post_text": post_text,
         "steps": [
             {
                 "name": step.name,
@@ -90,10 +91,10 @@ def main() -> int:
         "prompt_version": next((row["prompt_version"] for row in rows if row["prompt_version"]), ""),
         "topics": rows,
     }
-    print(f"{'Topic':<42}{'Result':<8}{'Tries':>5}{'Seconds':>9}{'Cost $':>9}")
+    print(f"{'Topic':<42}{'Type':<10}{'Result':<8}{'Tries':>5}{'Seconds':>9}{'Cost $':>9}")
     for row in rows:
         result = "pass" if row["passed"] else "FAIL"
-        print(f"{row['topic'][:40]:<42}{result:<8}{row['attempts']:>5}{row['seconds']:>9}{float(row['cost_usd']):>9.4f}")
+        print(f"{row['topic'][:40]:<42}{row['type']:<10}{result:<8}{row['attempts']:>5}{row['seconds']:>9}{float(row['cost_usd']):>9.4f}")
         for problem in row["problems"]:
             print(f"    - {problem}")
 

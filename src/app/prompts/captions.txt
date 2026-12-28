@@ -1,0 +1,8 @@
+- No emojis on the slides: the slide font can't show them.
+- Instagram caption: {{ limits.instagram_words[0] }} to {{ limits.instagram_words[1] }} words, a few emojis allowed.
+- Facebook caption: {{ limits.facebook_words[0] }} to {{ limits.facebook_words[1] }} words, a little more detail, at most 2 emojis.
+{% if closing_line -%}
+- Both captions end with the closing line, word for word.
+{% endif -%}
+- No hashtags inside the captions. Put exactly {{ ai_hashtags }} in the hashtags list, about this topic, each starting with # and without spaces.
+{%- if brand_hashtags %} These are added for you, so don't repeat them: {{ brand_hashtags|join(" ") }}{% endif %}

@@ -66,7 +66,7 @@ def test_no_client_is_chosen_unless_you_came_from_their_list(client, business, o
         ({"business_id": "999999"}, "Choose a client."),
         ({"topic": "  "}, "Enter a topic."),
         ({"topic": "x" * 301}, "at most 300"),
-        ({"type": "story"}, "Choose Carousel or Reel."),
+        ({"type": "story"}, "Choose a type."),
         ({"day": "2020-01-01"}, "already passed"),
         ({"day": "soon"}, "Enter a date and a time."),
         ({"clock": ""}, "Enter a date and a time."),
@@ -77,6 +77,13 @@ def test_mistakes_are_explained_and_typing_is_kept(client, db, form, change, mes
     assert response.status_code == 422
     assert message in response.text and "Whitening" in response.text
     assert db.scalars(select(Post)).all() == []
+
+
+def test_add_single_image_post(client, db, form):
+    assert "Single image" in client.get("/posts/new").text
+    client.post("/posts/new", data=form | {"type": "single"})
+    assert db.scalars(select(Post)).one().type is PostType.SINGLE
+    assert "Single image" in client.get("/posts").text
 
 
 def test_list_filters_by_client(client, business, form, other):

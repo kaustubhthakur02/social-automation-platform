@@ -10,7 +10,7 @@ FastAPI + SQLAlchemy 2 + Alembic + Postgres 17. Python 3.12, managed with uv.
 - `uv run fastapi dev src/app/main.py`: run the app, docs at http://127.0.0.1:8000/docs
 - `uv run python -m app.auth`: set or change the admin password, then restart the app
 - `uv run python scripts/sample_post.py`: add a made-up post and print its approve link
-- `uv run python scripts/run_evals.py`: score the AI writing on 10 sample topics. Real OpenAI calls, a few rupees. Run it after every change to a prompt, pack, check or model
+- `uv run python scripts/run_evals.py`: score the AI writing on the sample topics. Real OpenAI calls, a few rupees. Run it after every change to a prompt, pack, check or model
 - `uv run pytest` and `uv run ruff check`: run both before every commit
 
 ## Structure
@@ -23,7 +23,7 @@ FastAPI + SQLAlchemy 2 + Alembic + Postgres 17. Python 3.12, managed with uv.
 - `src/app/drafts.py` writes a post's text and saves it, with every step (`RunStep`) and cost (`UsageRecord`)
 - `src/app/writer.py` the LangGraph graph: build prompt, write, check, retry at most 2 times. No database
 - `src/app/ai.py` the only file that calls OpenAI, and the model prices; `checker.py` the checks and limits
-- `src/app/prompts/` prompt layers; `src/app/packs/<industry>/` rules and banned claims per industry; `evals/` sample topics
+- `src/app/prompts/` prompt layers, with one task template per post type; `src/app/packs/<industry>/` rules and banned claims per industry; `evals/` sample topics
 - `src/app/publisher.py` Instagram and Facebook, `whatsapp.py` sending, `webhook.py` receiving
 - `migrations/` Alembic; `tests/` use a separate `<POSTGRES_DB>_test` database
 - `Dockerfile`, `docker-compose.prod.yml`, `DEPLOY.md` the server, https://social.kriyolabs.com

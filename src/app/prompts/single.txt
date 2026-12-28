@@ -1,0 +1,4 @@
+Task: write a single-image post for Instagram and Facebook: exactly 1 slide, not a carousel.
+- Headline: one clear message about the topic that is understood at a glance, at most {{ limits.headline_words }} words.
+- Body: one or two short sentences with the most useful point{% if closing_line %}, ending with the closing line{% endif %}. At most {{ limits.body_words }} words in total.
+{% include "captions.txt" %}

@@ -1,4 +1,4 @@
-"""Writes the text of one carousel, as a LangGraph graph:
+"""Writes the text of one post, as a LangGraph graph:
 
 build_prompt -> write_text -> check -> done
                     ^           |
@@ -18,7 +18,7 @@ from langgraph.runtime import Runtime
 from pydantic import ValidationError
 
 from app.ai import AiError, Answer, Usage, ask
-from app.checker import Carousel, check
+from app.checker import PostText, check
 from app.prompts import Brand, Prompt, build_prompt, build_request
 
 MAX_RETRIES = 2
@@ -50,6 +50,7 @@ class Context:
     topic: str
     notes: str
     on_step: Callable[[Step], None]
+    post_type: str = "carousel"
     model: str | None = None
 
 
@@ -57,13 +58,13 @@ class State(TypedDict):
     prompt: Prompt
     attempt: int
     answer: str
-    carousel: Carousel | None
+    post_text: PostText | None
     problems: list[str]
 
 
 @dataclass(frozen=True)
 class Result:
-    carousel: Carousel | None
+    post_text: PostText | None
     problems: list[str]  # empty when the text can be used
     attempts: int
     prompt: Prompt
@@ -75,11 +76,11 @@ def ms_since(start: float) -> int:
 
 def build_step(state: State, runtime: Runtime[Context]) -> dict:
     start, context = time.monotonic(), runtime.context
-    prompt = build_prompt(context.brand, context.topic, context.notes)
+    prompt = build_prompt(context.brand, context.topic, context.notes, context.post_type)
     context.on_step(
         Step("build_prompt", 1, f"Topic: {context.topic}", prompt.instructions, ms_since(start), prompt.version)
     )
-    return {"prompt": prompt, "attempt": 0, "answer": "", "carousel": None, "problems": []}
+    return {"prompt": prompt, "attempt": 0, "answer": "", "post_text": None, "problems": []}
 
 
 def write_step(state: State, runtime: Runtime[Context]) -> dict:
@@ -92,7 +93,7 @@ def write_step(state: State, runtime: Runtime[Context]) -> dict:
         context.on_step(Step("write_text", attempt, request, text, ms_since(start), prompt.version, usage, error))
 
     try:
-        answer = ask(prompt.instructions, request, Carousel, context.model)
+        answer = ask(prompt.instructions, request, PostText, context.model)
     except AiError as error:
         finish(None, str(error))
         raise
@@ -107,11 +108,11 @@ def write_step(state: State, runtime: Runtime[Context]) -> dict:
 def check_step(state: State, runtime: Runtime[Context]) -> dict:
     start, context = time.monotonic(), runtime.context
     try:
-        carousel = Carousel.model_validate_json(state["answer"])
+        post_text = PostText.model_validate_json(state["answer"])
     except ValidationError:
-        carousel, problems = None, ["The answer was cut off or not in the required format."]
+        post_text, problems = None, ["The answer was cut off or not in the required format."]
     else:
-        problems = check(carousel, state["prompt"].rules)
+        problems = check(post_text, state["prompt"].rules)
     context.on_step(
         Step(
             "check",
@@ -123,7 +124,7 @@ def check_step(state: State, runtime: Runtime[Context]) -> dict:
             error="\n".join(problems) or None,
         )
     )
-    return {"carousel": carousel, "problems": problems}
+    return {"post_text": post_text, "problems": problems}
 
 
 def after_check(state: State) -> str:
@@ -141,7 +142,7 @@ builder.add_conditional_edges("check", after_check, ["write_text", END])
 graph = builder.compile()
 
 
-def write_carousel(context: Context) -> Result:
+def write_post_text(context: Context) -> Result:
     """Raises AiError or PackError when it can't run at all. Otherwise look at the result's problems."""
     state = graph.invoke({}, context=context)
-    return Result(state["carousel"], state["problems"], state["attempt"], state["prompt"])
+    return Result(state["post_text"], state["problems"], state["attempt"], state["prompt"])

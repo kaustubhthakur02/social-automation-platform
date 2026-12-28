@@ -60,7 +60,7 @@ def check_form(form: dict[str, str], db: Session) -> tuple[dict, dict[str, str]]
     try:
         values["type"] = PostType(form["type"])
     except ValueError:
-        errors["type"] = "Choose Carousel or Reel."
+        errors["type"] = "Choose a type."
 
     try:
         day, clock = date.fromisoformat(form["day"]), time.fromisoformat(form["clock"])

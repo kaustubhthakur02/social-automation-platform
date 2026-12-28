@@ -3,11 +3,4 @@ Task: write a {{ limits.slides }}-slide carousel for Instagram and Facebook.
 - Slides 2 to {{ limits.slides - 1 }}: one useful, practical point each. No point is repeated.
 - Slide {{ limits.slides }}: a call to action{% if closing_line %} that uses the closing line{% endif %}.
 - Every headline: at most {{ limits.headline_words }} words. Every body: at most {{ limits.body_words }} words.
-- No emojis on the slides: the slide font can't show them.
-- Instagram caption: {{ limits.instagram_words[0] }} to {{ limits.instagram_words[1] }} words, a few emojis allowed.
-- Facebook caption: {{ limits.facebook_words[0] }} to {{ limits.facebook_words[1] }} words, a little more detail, at most 2 emojis.
-{% if closing_line -%}
-- Both captions end with the closing line, word for word.
-{% endif -%}
-- No hashtags inside the captions. Put exactly {{ ai_hashtags }} in the hashtags list, about this topic, each starting with # and without spaces.
-{%- if brand_hashtags %} These are added for you, so don't repeat them: {{ brand_hashtags|join(" ") }}{% endif %}
+{% include "captions.txt" %}

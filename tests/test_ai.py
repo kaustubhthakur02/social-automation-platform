@@ -6,7 +6,7 @@ import openai
 import pytest
 
 from app import ai
-from app.checker import Carousel
+from app.checker import PostText
 from app.config import settings
 
 
@@ -42,7 +42,7 @@ def body(content: dict) -> dict:
 def test_answer_and_cost(openai_reply):
     sent, reply = openai_reply
     reply["json"] = body({"type": "output_text", "text": "{}", "annotations": []})
-    answer = ai.ask("rules", "topic", Carousel, "gpt-6.1-terra")
+    answer = ai.ask("rules", "topic", PostText, "gpt-6.1-terra")
     assert answer.text == "{}" and not answer.refused
     # 1000 normal + 500 cached + 500 written to the cache + 1000 output
     assert answer.usage.cost_usd == Decimal("0.00665")
@@ -50,7 +50,7 @@ def test_answer_and_cost(openai_reply):
 
 
 def test_schema_fits_strict_mode():
-    schema = Carousel.model_json_schema()
+    schema = PostText.model_json_schema()
     for part in (schema, *schema["$defs"].values()):
         assert part["additionalProperties"] is False
         assert part["required"] == list(part["properties"])
@@ -58,14 +58,14 @@ def test_schema_fits_strict_mode():
 
 def test_refusal(openai_reply):
     openai_reply[1]["json"] = body({"type": "refusal", "refusal": "No"})
-    assert ai.ask("rules", "topic", Carousel).refused
+    assert ai.ask("rules", "topic", PostText).refused
 
 
 @pytest.mark.parametrize(("status", "message"), [(401, "rejected the API key"), (429, "over its limit"), (500, "500")])
 def test_errors_are_explained(openai_reply, status, message):
     openai_reply[1].update(status=status, json={"error": {"message": "secret details"}})
     with pytest.raises(ai.AiError, match=message) as error:
-        ai.ask("rules", "topic", Carousel)
+        ai.ask("rules", "topic", PostText)
     assert "secret" not in str(error.value)
 
 
@@ -73,13 +73,13 @@ def test_errors_are_explained(openai_reply, status, message):
 def test_wrong_key_is_never_sent(openai_reply, monkeypatch, key, message):
     monkeypatch.setattr(settings, "openai_api_key", key)
     with pytest.raises(ai.AiError, match=message):
-        ai.ask("rules", "topic", Carousel)
+        ai.ask("rules", "topic", PostText)
     assert openai_reply[0] == []
 
 
 def test_model_without_a_price_is_rejected(openai_reply):
     with pytest.raises(ai.AiError, match="No price"):
-        ai.ask("rules", "topic", Carousel, "unknown")
+        ai.ask("rules", "topic", PostText, "unknown")
 
 
 def test_default_model_has_a_price():

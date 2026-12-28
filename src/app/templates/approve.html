@@ -29,7 +29,7 @@
 <p>Please check that you opened the whole link from the message.</p>
 {% else %}
 <h1>{{ post.topic }}</h1>
-<p class="muted">{{ post.business.name }} · {{ post.type.value|capitalize if post.type else "Post" }}{% if approval.round > 1 %} · Version {{ approval.round }}{% endif %}</p>
+<p class="muted">{{ post.business.name }} · {{ post.type.label if post.type else "Post" }}{% if approval.round > 1 %} · Version {{ approval.round }}{% endif %}</p>
 {% if when %}<p class="muted">Planned for {{ when }}</p>{% endif %}
 
 {% if approval.decision == "approved" %}

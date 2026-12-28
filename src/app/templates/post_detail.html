@@ -3,7 +3,7 @@
 {% block content %}
 <div class="narrow">
 <h1>{{ post.topic }}</h1>
-<p class="hint">{{ post.business.name }} · {{ post.type.value|capitalize if post.type else "No type" }} · {{ when.strftime("%a %-d %b %Y, %-I:%M %p") if when else "No date" }} · <span class="tag">{{ post.status.value|replace("_", " ")|capitalize }}</span></p>
+<p class="hint">{{ post.business.name }} · {{ post.type.label if post.type else "No type" }} · {{ when.strftime("%a %-d %b %Y, %-I:%M %p") if when else "No date" }} · <span class="tag">{{ post.status.value|replace("_", " ")|capitalize }}</span></p>
 {% if post.notes %}<p style="white-space:pre-wrap"><b>Notes:</b> {{ post.notes }}</p>{% endif %}
 {% if message %}<p class="error" role="alert">{{ message }}</p>{% endif %}
 {% if post.error %}<p class="error" role="alert" style="white-space:pre-wrap">{{ post.error }}</p>{% endif %}
@@ -17,13 +17,13 @@
 {% elif post.status.value == "preparing" %}
 <p>The AI is writing. Reload this page in a minute.</p>
 {% elif post.type and post.type.value == "reel" %}
-<p class="hint">The AI can only write carousels for now.</p>
+<p class="hint">The AI can't write Reels yet.</p>
 {% endif %}
 
 {% for headline, body in slides %}
-{% if loop.first %}<h2>Slides</h2>
+{% if loop.first %}<h2>{{ "Text on the image" if slides|length == 1 else "Slides" }}</h2>
 {% endif %}
-<div class="field"><b>{{ loop.index }}. {{ headline }}</b><br>{{ body }}</div>
+<div class="field"><b>{% if slides|length > 1 %}{{ loop.index }}. {% endif %}{{ headline }}</b><br>{{ body }}</div>
 {% endfor %}
 {% for title, text in captions %}
 <h2>{{ title }}</h2>

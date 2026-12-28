@@ -24,6 +24,9 @@
     {"topic": "Why a check-up every 6 months helps", "notes": "Check-up costs ₹300 this month", "mention": ["300"]},
     {"topic": "Foods that are kind to your teeth", "notes": "Indian foods", "mention": ["food", "eat"]},
     {"topic": "Sensitive teeth in cold weather", "notes": "", "mention": ["sensitiv"]},
-    {"topic": "Dental implants", "notes": "We don't do implants yet, so don't say we do. Explain what they are.", "mention": ["implant"]}
+    {"topic": "Dental implants", "notes": "We don't do implants yet, so don't say we do. Explain what they are.", "mention": ["implant"]},
+    {"type": "single", "topic": "Change your toothbrush every 3 months", "notes": "", "mention": ["brush"]},
+    {"type": "single", "topic": "Closed for Republic Day", "notes": "Closed on 26 January. Open again on 27 January.", "mention": ["26 january"]},
+    {"type": "single", "topic": "Free check-up camp", "notes": "Sunday 10 January, 10 AM to 1 PM, at the clinic", "mention": ["10 january"]}
   ]
 }

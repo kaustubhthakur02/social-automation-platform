@@ -11,16 +11,17 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 class Limits:
     """Used by both the prompt and the checks, so they can't disagree."""
 
-    slides: int = 5
+    slides: int = 5  # a single image is a post with one slide
     headline_words: int = 8
     body_words: int = 25
     instagram_words: tuple[int, int] = (40, 120)
     facebook_words: tuple[int, int] = (50, 150)
-    hashtags: int = 5  # including the business's own
     caption_characters: int = 2200  # Instagram's limit
 
 
-LIMITS = Limits()
+# By PostType value. Only these types can be written by the AI
+LIMITS = {"carousel": Limits(), "single": Limits(slides=1, body_words=20)}
+HASHTAGS = 5  # in total, including the business's own
 CAPTION_SLACK = 0.2  # a caption a few words too long isn't worth paying for another try
 
 
@@ -36,7 +37,7 @@ class Slide(BaseModel):
         return " ".join(value.split())
 
 
-class Carousel(BaseModel):
+class PostText(BaseModel):
     """The shape of the AI's answer. OpenAI's strict mode needs every field required and no extras."""
 
     model_config = ConfigDict(extra="forbid")
@@ -51,6 +52,7 @@ class Carousel(BaseModel):
 class Rules:
     """What one business's posts are checked against."""
 
+    limits: Limits = LIMITS["carousel"]
     banned: list[str] = field(default_factory=list)
     language: str = "English"
     closing_line: str = ""
@@ -59,18 +61,18 @@ class Rules:
 
 
 def join_hashtags(brand: list[str], topic: list[str]) -> list[str]:
-    """The business's hashtags first, no repeats, at most LIMITS.hashtags."""
+    """The business's hashtags first, no repeats, at most HASHTAGS."""
     unique = {}
     for tag in brand + topic:
         tag = "#" + tag.strip().lstrip("#")
         if len(tag) > 1:
             unique.setdefault(tag.lower(), tag)
-    return list(unique.values())[: LIMITS.hashtags]
+    return list(unique.values())[:HASHTAGS]
 
 
-def full_caption(caption: str, carousel: Carousel, rules: Rules) -> str:
+def full_caption(caption: str, post_text: PostText, rules: Rules) -> str:
     """The caption as it will be published."""
-    return f"{caption.strip()}\n\n{' '.join(join_hashtags(rules.brand_hashtags, carousel.hashtags))}"
+    return f"{caption.strip()}\n\n{' '.join(join_hashtags(rules.brand_hashtags, post_text.hashtags))}"
 
 
 def simplify(text: str) -> str:
@@ -122,16 +124,17 @@ def other_script(text: str) -> bool:
     return any(c.isalpha() and not unicodedata.name(c, "").startswith(("LATIN", "FEMININE", "MASCULINE")) for c in text)
 
 
-def check(carousel: Carousel, rules: Rules) -> list[str]:
+def check(post_text: PostText, rules: Rules) -> list[str]:
     """Return the problems. An empty list means the text can be used."""
     problems = []
+    limits = rules.limits
 
-    if len(carousel.slides) != LIMITS.slides:
-        problems.append(f"There are {len(carousel.slides)} slides; exactly {LIMITS.slides} are needed.")
-    for number, slide in enumerate(carousel.slides, start=1):
+    if len(post_text.slides) != limits.slides:
+        problems.append(f"The number of slides is {len(post_text.slides)}; it must be exactly {limits.slides}.")
+    for number, slide in enumerate(post_text.slides, start=1):
         for name, text, limit in (
-            ("headline", slide.headline, LIMITS.headline_words),
-            ("body", slide.body, LIMITS.body_words),
+            ("headline", slide.headline, limits.headline_words),
+            ("body", slide.body, limits.body_words),
         ):
             words = len(text.split())
             if not words:
@@ -142,32 +145,32 @@ def check(carousel: Carousel, rules: Rules) -> list[str]:
             problems.append(f"Slide {number} has an emoji. Remove it.")
 
     for name, caption, (low, high) in (
-        ("Instagram caption", carousel.instagram_caption, LIMITS.instagram_words),
-        ("Facebook caption", carousel.facebook_caption, LIMITS.facebook_words),
+        ("Instagram caption", post_text.instagram_caption, limits.instagram_words),
+        ("Facebook caption", post_text.facebook_caption, limits.facebook_words),
     ):
         words = len(caption.split())
         if not low * (1 - CAPTION_SLACK) <= words <= high * (1 + CAPTION_SLACK):
             problems.append(f"{name} has {words} words; it needs {low} to {high}.")
-        if len(full_caption(caption, carousel, rules)) > LIMITS.caption_characters:
-            problems.append(f"{name} is too long; the limit is {LIMITS.caption_characters} characters.")
+        if len(full_caption(caption, post_text, rules)) > limits.caption_characters:
+            problems.append(f"{name} is too long; the limit is {limits.caption_characters} characters.")
         if re.search(r"#\w", caption):
             problems.append(f"{name} has a hashtag inside it. Move it to the hashtags list.")
         if rules.closing_line and simplify(rules.closing_line).rstrip(".!") not in simplify(caption):
             problems.append(f'{name} must end with the closing line: "{rules.closing_line}"')
 
-    for tag in carousel.hashtags:
+    for tag in post_text.hashtags:
         if not re.fullmatch(r"#[^\s#.,!?&'-]+", tag):
             problems.append(f"Hashtag '{tag}' must be # followed by one word, with no spaces or punctuation.")
-    total = len(join_hashtags(rules.brand_hashtags, carousel.hashtags))
-    if total < LIMITS.hashtags:
-        problems.append(f"Add {LIMITS.hashtags - total} more different hashtags.")
+    total = len(join_hashtags(rules.brand_hashtags, post_text.hashtags))
+    if total < HASHTAGS:
+        problems.append(f"Add {HASHTAGS - total} more different hashtags.")
 
     text = "\n".join(
-        [part for slide in carousel.slides for part in (slide.headline, slide.body)]
-        + [carousel.instagram_caption, carousel.facebook_caption]
+        [part for slide in post_text.slides for part in (slide.headline, slide.body)]
+        + [post_text.instagram_caption, post_text.facebook_caption]
     )
     for phrase in rules.banned:
-        if has_phrase(text, phrase) or any(tag_has_phrase(tag, phrase) for tag in carousel.hashtags):
+        if has_phrase(text, phrase) or any(tag_has_phrase(tag, phrase) for tag in post_text.hashtags):
             problems.append(f"Uses the banned phrase '{phrase}'. Remove it.")
     for detail in invented_details(text, rules.sources):
         problems.append(f"'{detail}' is not in the given facts. Remove it.")

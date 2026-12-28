@@ -25,7 +25,7 @@
  </div>
  <fieldset>
   <legend>Type</legend>
-  {% for t in types %}<label><input type="radio" name="type" value="{{ t.value }}" required{% if form.type == t.value %} checked{% endif %}> {{ t.value|capitalize }}</label>{% endfor %}
+  {% for t in types %}<label><input type="radio" name="type" value="{{ t.value }}" required{% if form.type == t.value %} checked{% endif %}> {{ t.label }}</label>{% endfor %}
   {{ error("type") }}
  </fieldset>
  <div class="field">

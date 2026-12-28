@@ -25,8 +25,13 @@ from app.database import Base
 
 
 class PostType(StrEnum):
+    SINGLE = "single"  # one image
     CAROUSEL = "carousel"
     REEL = "reel"
+
+    @property
+    def label(self) -> str:
+        return "Single image" if self is PostType.SINGLE else self.value.capitalize()
 
 
 class PostStatus(StrEnum):

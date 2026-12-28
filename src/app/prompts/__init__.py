@@ -55,7 +55,9 @@ def pack_file(industry: str, name: str) -> str:
     return path.read_text(encoding="utf-8").strip()
 
 
-def build_prompt(brand: Brand, topic: str, notes: str) -> Prompt:
+def build_prompt(brand: Brand, topic: str, notes: str, post_type: str = "carousel") -> Prompt:
+    """post_type is a key of checker.LIMITS, and has a template with the same name."""
+    limits = checker.LIMITS[post_type]
     pack = pack_file(brand.industry, "rules.txt")
     pack_banned = pack_file(brand.industry, "banned_claims.txt")
     banned = list(dict.fromkeys(brand.banned_claims + pack_banned.splitlines()))
@@ -65,11 +67,11 @@ def build_prompt(brand: Brand, topic: str, notes: str) -> Prompt:
 
     layers = [
         env.get_template("base.txt").render(),
-        env.get_template("carousel.txt").render(
-            limits=checker.LIMITS,
+        env.get_template(f"{post_type}.txt").render(
+            limits=limits,
             closing_line=brand.closing_line,
             brand_hashtags=brand_hashtags,
-            ai_hashtags=checker.LIMITS.hashtags - len(brand_hashtags),
+            ai_hashtags=checker.HASHTAGS - len(brand_hashtags),
         ),
         pack,
         env.get_template("brand.txt").render(
@@ -82,10 +84,12 @@ def build_prompt(brand: Brand, topic: str, notes: str) -> Prompt:
             banned=banned,
         ),
     ]
-    templates = [(PROMPTS / f"{name}.txt").read_text(encoding="utf-8") for name in ("base", "carousel", "brand", "post")]
-    version = hashlib.sha256("\0".join([*templates, repr(checker.LIMITS), pack, pack_banned]).encode()).hexdigest()[:10]
+    names = ("base", post_type, "captions", "brand", "post")
+    templates = [(PROMPTS / f"{name}.txt").read_text(encoding="utf-8") for name in names]
+    version = hashlib.sha256("\0".join([*templates, repr(limits), pack, pack_banned]).encode()).hexdigest()[:10]
     sources = [facts_text, topic, notes, brand.closing_line, brand.style_guide, brand.extra_instructions]
     rules = checker.Rules(
+        limits=limits,
         banned=banned,
         language=brand.language,
         closing_line=brand.closing_line,

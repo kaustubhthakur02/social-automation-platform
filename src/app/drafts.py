@@ -10,19 +10,18 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.ai import PROVIDER, AiError
-from app.checker import Carousel, Rules, full_caption
+from app.checker import LIMITS, PostText, Rules, full_caption
 from app.models import (
     AssetKind,
     Business,
     GeneratedAsset,
     Post,
     PostStatus,
-    PostType,
     RunStep,
     UsageRecord,
 )
 from app.prompts import Brand, PackError
-from app.writer import Context, Step, write_carousel
+from app.writer import Context, Step, write_post_text
 
 log = logging.getLogger("drafts")
 
@@ -42,7 +41,7 @@ def is_stuck(post: Post) -> bool:
 
 
 def can_write(post: Post) -> bool:
-    return post.type == PostType.CAROUSEL and (post.status in WRITABLE or is_stuck(post))
+    return post.type in LIMITS and (post.status in WRITABLE or is_stuck(post))
 
 
 def spent_this_month(db: Session, business: Business) -> Decimal:
@@ -87,16 +86,16 @@ def clear_draft(db: Session, post: Post) -> None:
     db.expire(post, ["assets"])
 
 
-def save_draft(db: Session, post: Post, carousel: Carousel, rules: Rules) -> None:
+def save_draft(db: Session, post: Post, post_text: PostText, rules: Rules) -> None:
     clear_draft(db, post)
     version = len(post.approvals) + 1
     texts = [
         (AssetKind.SLIDE_TEXT, position, f"{slide.headline}\n{slide.body}")
-        for position, slide in enumerate(carousel.slides, start=1)
+        for position, slide in enumerate(post_text.slides, start=1)
     ]
     texts += [
-        (AssetKind.INSTAGRAM_CAPTION, 1, full_caption(carousel.instagram_caption, carousel, rules)),
-        (AssetKind.FACEBOOK_CAPTION, 1, full_caption(carousel.facebook_caption, carousel, rules)),
+        (AssetKind.INSTAGRAM_CAPTION, 1, full_caption(post_text.instagram_caption, post_text, rules)),
+        (AssetKind.FACEBOOK_CAPTION, 1, full_caption(post_text.facebook_caption, post_text, rules)),
     ]
     db.add_all(
         GeneratedAsset(post_id=post.id, version=version, kind=kind, position=position, text=text)
@@ -109,8 +108,8 @@ def start(db: Session, post_id: int) -> Post:
     post = db.scalar(select(Post).where(Post.id == post_id).with_for_update())
     if post is None:
         raise DraftError("Post not found.")
-    if post.type != PostType.CAROUSEL:
-        raise DraftError("Only carousels can be written for now.")
+    if post.type not in LIMITS:
+        raise DraftError("The AI can't write Reels yet.")
     if not can_write(post):
         raise DraftError("This post is already being made.")
     limit = post.business.monthly_ai_limit_usd
@@ -164,9 +163,9 @@ def write_draft(db: Session, post_id: int) -> Post:
         db.commit()
 
     try:
-        context = Context(brand_of(post.business), post.topic, post.notes, save_step)
+        context = Context(brand_of(post.business), post.topic, post.notes, save_step, post.type)
         db.commit()  # don't keep a database connection busy while the AI is thinking
-        result = write_carousel(context)
+        result = write_post_text(context)
         error = None
         if result.problems:
             error = f"The AI text still had problems after {result.attempts} tries:\n" + "\n".join(result.problems)
@@ -183,7 +182,7 @@ def write_draft(db: Session, post_id: int) -> Post:
     if error:
         post.status, post.error = PostStatus.PREPARE_FAILED, error
     else:
-        save_draft(db, post, result.carousel, result.prompt.rules)
+        save_draft(db, post, result.post_text, result.prompt.rules)
         post.status = PostStatus.PLANNED
     db.commit()
     return post

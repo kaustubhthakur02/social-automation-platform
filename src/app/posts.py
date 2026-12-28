@@ -1,26 +1,45 @@
-"""Admin pages to plan posts and write them with the AI. The login protects them."""
+"""Admin pages to plan posts, write them with the AI, add images and ask for approval. The login protects them."""
 
 from datetime import UTC, date, datetime, time
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
-from app.approvals import preview_of
+from app.approvals import ApprovalError, approval_link, request_approval, take_back
+from app.config import settings
+from app.content import (
+    CHANGEABLE,
+    MAX_IMAGES,
+    ContentError,
+    assets_of,
+    clear,
+    save_content,
+    set_status,
+)
 from app.database import get_db
-from app.drafts import DraftError, can_write, clear_draft, write_draft
-from app.models import AssetKind, Business, Post, PostStatus, PostType, UsageRecord
+from app.drafts import DraftError, can_write, write_draft
+from app.images import MAX_UPLOAD_MB, ImageError, store
+from app.models import (
+    MAX_ROUNDS,
+    AssetKind,
+    Business,
+    Post,
+    PostStatus,
+    PostType,
+    UsageRecord,
+)
 from app.templating import templates
 
 router = APIRouter(prefix="/posts", include_in_schema=False, default_response_class=HTMLResponse)
 Db = Annotated[Session, Depends(get_db)]
 Field = Annotated[str, Form()]
 
-# Once the system starts making the post, changing its details would no longer match the slides
-EDITABLE = {PostStatus.PLANNED, PostStatus.SYNCED, PostStatus.INPUT_ERROR, PostStatus.PREPARE_FAILED}
+# While the AI is writing, or once we have asked for approval, the details must stay the same
+EDITABLE = CHANGEABLE | {PostStatus.INPUT_ERROR}
 MAX_LENGTH = {"topic": 300, "drive_folder": 300, "notes": 2000}
 LIST_LIMIT = 200
 
@@ -111,7 +130,7 @@ def editable_post(db: Session, post_id: int, lock: bool = False) -> Post:
     if post is None:
         raise HTTPException(status_code=404, detail="Post not found")
     if post.status not in EDITABLE:
-        raise HTTPException(status_code=409, detail="This post is already being made, so it can't be edited")
+        raise HTTPException(status_code=409, detail="This post can't be edited now. If it is waiting for approval, take it back first")
     return post
 
 
@@ -173,34 +192,58 @@ def update_post(post_id: int, request: Request, db: Db, form: FormData):
     if errors:
         return show_form(request, db, form, post, errors)
     if any(getattr(post, name) != values[name] for name in ("business", "topic", "type", "notes")):
-        clear_draft(db, post)  # it was written for the old details
+        clear(db, post, *AssetKind)  # it was made for the old details
     for name, value in values.items():
         setattr(post, name, value)
-    # Start again from the beginning: the photos and any old error belong to the old details
-    post.status = PostStatus.PLANNED
-    post.error = None
+    set_status(db, post)  # also removes any old error
     db.commit()
     return RedirectResponse(f"/posts?business_id={post.business_id}", status_code=303)
 
 
-def show_post(request: Request, db: Session, post_id: int, message: str = "", status_code: int = 200):
+def show_post(
+    request: Request, db: Session, post_id: int, message: str = "", status_code: int = 200, typed: dict | None = None
+):
+    """typed: the captions from a form that couldn't be saved, so they aren't lost."""
     post = db.get(Post, post_id)
     if post is None:
         raise HTTPException(status_code=404, detail="Post not found")
-    # The version being worked on, or the last one we asked about
-    version = max((asset.version for asset in post.assets), default=1)
-    texts = [a.text for a in post.assets if a.kind == AssetKind.SLIDE_TEXT and a.version == version]
+    asking = post.approvals[-1] if post.status == PostStatus.AWAITING_APPROVAL and post.approvals else None
+
+    def content(kind: AssetKind) -> list:
+        # Once we have asked, show exactly the version we asked about
+        if post.status in EDITABLE or not post.approvals:
+            return assets_of(post, kind)
+        return [a for a in post.assets if a.kind == kind and a.version == post.approvals[-1].round]
+
+    captions = {
+        "instagram": "".join(a.text for a in content(AssetKind.INSTAGRAM_CAPTION)),
+        "facebook": "".join(a.text for a in content(AssetKind.FACEBOOK_CAPTION)),
+    }
     context = {
         "post": post,
         "when": local_time(post),
+        "late": bool(post.scheduled_at and post.scheduled_at <= datetime.now(UTC)),
         "message": message,
         "can_write": can_write(post),
         "editable": post.status in EDITABLE,
-        "slides": [text.split("\n", 1) for text in texts],
-        "captions": preview_of(post, version)["captions"],
+        "changeable": post.status in CHANGEABLE and post.type in MAX_IMAGES,
+        "slides": [a.text.split("\n", 1) for a in content(AssetKind.SLIDE_TEXT)],
+        "images": [a.file_url for a in content(AssetKind.SLIDE)],
+        "captions": captions | (typed or {}),
+        "max_images": MAX_IMAGES.get(post.type),
+        "max_mb": MAX_UPLOAD_MB,
+        "answers": [a for a in post.approvals if a.decision],
+        "max_rounds": MAX_ROUNDS,
+        "link": approval_link(asking) if asking else None,
+        "link_is_local": any(host in settings.public_url for host in ("127.0.0.1", "localhost")),
         "cost": db.scalar(select(func.sum(UsageRecord.cost_usd)).where(UsageRecord.post_id == post.id)),
     }
-    return templates.TemplateResponse(request, "post_detail.html", context, status_code=status_code)
+    headers = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}  # the page can show an approve link
+    return templates.TemplateResponse(request, "post_detail.html", context, status_code=status_code, headers=headers)
+
+
+def back_to(post_id: int) -> RedirectResponse:
+    return RedirectResponse(f"/posts/{post_id}", status_code=303)
 
 
 @router.get("/{post_id}")
@@ -216,4 +259,48 @@ def write_post(post_id: int, request: Request, db: Db):
     except DraftError as error:
         db.rollback()
         return show_post(request, db, post_id, str(error), 409)
-    return RedirectResponse(f"/posts/{post_id}", status_code=303)
+    return back_to(post_id)
+
+
+@router.post("/{post_id}/content")
+def update_content(
+    post_id: int,
+    request: Request,
+    db: Db,
+    instagram: Field = "",
+    facebook: Field = "",
+    images: Annotated[list[UploadFile] | None, File()] = None,
+):
+    # A form without a chosen file still sends one empty file
+    files = [file for file in images or [] if file.filename]
+    try:
+        if len(files) > max(MAX_IMAGES.values()):
+            raise ImageError(f"Choose at most {max(MAX_IMAGES.values())} images.")
+        limit = MAX_UPLOAD_MB * 1024 * 1024 + 1  # one byte more shows that it is too large
+        urls = store([(file.filename, file.file.read(limit)) for file in files])
+        save_content(db, post_id, instagram, facebook, urls)
+    except (ImageError, ContentError) as error:
+        db.rollback()
+        message = f"Nothing was saved. {error}" + (" Choose the images again." if files else "")
+        return show_post(request, db, post_id, message, 422, {"instagram": instagram, "facebook": facebook})
+    return back_to(post_id)
+
+
+@router.post("/{post_id}/ask")
+def ask_for_approval(post_id: int, request: Request, db: Db):
+    try:
+        request_approval(db, post_id)
+    except ApprovalError as error:
+        db.rollback()
+        return show_post(request, db, post_id, f"{error}.", 409)
+    return back_to(post_id)
+
+
+@router.post("/{post_id}/take-back")
+def take_back_post(post_id: int, request: Request, db: Db):
+    try:
+        take_back(db, post_id)
+    except ApprovalError as error:
+        db.rollback()
+        return show_post(request, db, post_id, f"{error}.", 409)
+    return back_to(post_id)

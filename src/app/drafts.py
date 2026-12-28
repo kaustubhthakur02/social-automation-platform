@@ -6,11 +6,12 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.ai import PROVIDER, AiError
 from app.checker import LIMITS, PostText, Rules, full_caption
+from app.content import clear, set_status, working_version
 from app.models import (
     AssetKind,
     Business,
@@ -73,22 +74,9 @@ def brand_of(business: Business) -> Brand:
     )
 
 
-def clear_draft(db: Session, post: Post) -> None:
-    """Remove text nobody has been asked to approve yet."""
-    version = len(post.approvals) + 1
-    db.execute(
-        delete(GeneratedAsset).where(
-            GeneratedAsset.post_id == post.id,
-            GeneratedAsset.version == version,
-            GeneratedAsset.kind.in_(TEXT_KINDS),
-        )
-    )
-    db.expire(post, ["assets"])
-
-
 def save_draft(db: Session, post: Post, post_text: PostText, rules: Rules) -> None:
-    clear_draft(db, post)
-    version = len(post.approvals) + 1
+    clear(db, post, *TEXT_KINDS)
+    version = working_version(post)
     texts = [
         (AssetKind.SLIDE_TEXT, position, f"{slide.headline}\n{slide.body}")
         for position, slide in enumerate(post_text.slides, start=1)
@@ -124,7 +112,7 @@ def start(db: Session, post_id: int) -> Post:
 def write_draft(db: Session, post_id: int) -> Post:
     """Raises DraftError if it can't start. If the AI fails, the post becomes prepare_failed with the reason.
 
-    On success the post goes back to planned: its text exists, but its slides don't yet.
+    On success the post goes back to planned, or to prepared if its images are already uploaded.
     """
     post = start(db, post_id)
     run_id, business_id = uuid.uuid4().hex, post.business_id
@@ -183,6 +171,6 @@ def write_draft(db: Session, post_id: int) -> Post:
         post.status, post.error = PostStatus.PREPARE_FAILED, error
     else:
         save_draft(db, post, result.post_text, result.prompt.rules)
-        post.status = PostStatus.PLANNED
+        set_status(db, post)
     db.commit()
     return post

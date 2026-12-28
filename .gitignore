@@ -18,3 +18,6 @@ wheels/
 
 # Eval runs
 evals/results/
+
+# Uploaded client images: never commit
+/media/

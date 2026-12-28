@@ -15,7 +15,8 @@ COPY migrations ./migrations
 COPY scripts ./scripts
 
 ENV PATH="/app/.venv/bin:$PATH"
-RUN useradd --no-create-home app
+# The media volume takes over this folder's owner, so the app may write to it
+RUN useradd --no-create-home app && mkdir media && chown app media
 USER app
 
 # Apply migrations, then start. One worker: the login limiter counts wrong passwords in memory.

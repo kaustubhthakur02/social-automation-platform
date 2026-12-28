@@ -106,6 +106,22 @@ def request_approval(db: Session, post_id: int) -> Approval:
     return approval
 
 
+def take_back(db: Session, post_id: int) -> None:
+    """Stop asking, to fix a mistake or change the time. The old link stops working; ask again for a new one."""
+    # The same locks as decide(), so an answer and a take-back can't both happen
+    approval = db.scalar(
+        select(Approval)
+        .join(Approval.post)
+        .where(Approval.post_id == post_id, Approval.decision.is_(None), Post.status == PostStatus.AWAITING_APPROVAL)
+        .with_for_update()
+    )
+    if approval is None:
+        raise ApprovalError("This post isn't waiting for an answer any more")
+    approval.post.status = PostStatus.PREPARED
+    db.delete(approval)
+    db.commit()
+
+
 def approval_link(approval: Approval) -> str:
     return f"{settings.public_url.rstrip('/')}/approve/{approval.token}"
 

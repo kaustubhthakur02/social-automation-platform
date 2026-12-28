@@ -19,11 +19,12 @@ FastAPI + SQLAlchemy 2 + Alembic + Postgres 17. Python 3.12, managed with uv.
 - `src/app/auth.py` admin login; every path needs it unless listed in `PUBLIC_PATHS`
 - `src/app/businesses.py` business and brand profile routes
 - `src/app/approvals.py` asks for approval and serves the approve page (`templates/approve.html`)
-- `src/app/posts.py` admin pages to plan posts (list, add, edit) and the post page with the "Write with AI" button
+- `src/app/posts.py` admin pages to plan posts (list, add, edit) and the post page: write with AI, add images, ask for approval, take back
 - `src/app/drafts.py` writes a post's text and saves it, with every step (`RunStep`) and cost (`UsageRecord`)
 - `src/app/writer.py` the LangGraph graph: build prompt, write, check, retry at most 2 times. No database
 - `src/app/ai.py` the only file that calls OpenAI, and the model prices; `checker.py` the checks and limits
 - `src/app/prompts/` prompt layers, with one task template per post type; `src/app/packs/<industry>/` rules and banned claims per industry; `evals/` sample topics
+- `src/app/content.py` saves captions and uploaded images of the version not yet sent for approval; `images.py` checks, converts, stores and serves images (`media/`, a Docker volume on the server)
 - `src/app/publisher.py` Instagram and Facebook, `whatsapp.py` sending, `webhook.py` receiving
 - `migrations/` Alembic; `tests/` use a separate `<POSTGRES_DB>_test` database
 - `Dockerfile`, `docker-compose.prod.yml`, `DEPLOY.md` the server, https://social.kriyolabs.com

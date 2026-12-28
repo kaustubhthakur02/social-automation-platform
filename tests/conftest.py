@@ -49,6 +49,13 @@ def no_real_ai(monkeypatch):
     monkeypatch.setattr(settings, "openai_api_key", "")
 
 
+@pytest.fixture(autouse=True)
+def media_folder(monkeypatch, tmp_path):
+    """Test images go to a temporary folder, never to your real media/."""
+    monkeypatch.setattr(settings, "media_dir", str(tmp_path / "media"))
+    return tmp_path / "media"
+
+
 PASSWORD = "correct horse battery"
 PASSWORD_HASH = hash_password(PASSWORD)
 

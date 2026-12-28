@@ -37,6 +37,8 @@ services:
       POSTGRES_HOST: db
       PUBLIC_URL: https://social.kriyolabs.com
       COOKIE_SECURE: "true"
+    volumes:
+      - media:/app/media # uploaded images
     depends_on:
       db:
         condition: service_healthy
@@ -58,4 +60,5 @@ networks:
     external: true
 
 volumes:
+  media:
   pgdata:

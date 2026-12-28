@@ -1,4 +1,4 @@
-"""Login for the one admin (you). Every page needs it except PUBLIC_PATHS and approve links.
+"""Login for the one admin (you). Every page needs it except PUBLIC_PATHS and PUBLIC_PREFIXES.
 
 Set or change the password with: uv run python -m app.auth
 """
@@ -21,7 +21,8 @@ from app.config import settings
 # /webhook is called by Meta, which can't log in: it has its own token and signature checks
 PUBLIC_PATHS = {"/login", "/health", "/webhook"}
 # /approve/<token> is opened by approvers: the token in the link is the check
-PUBLIC_PREFIX = "/approve/"
+# /media/<name> is opened by approvers and Meta: the long random name is the check
+PUBLIC_PREFIXES = ("/approve/", "/media/")
 MIN_PASSWORD_LENGTH = 12
 MAX_FAILURES = 5
 FAILURE_WINDOW = 15 * 60  # seconds
@@ -89,7 +90,7 @@ limiter = LoginLimiter()
 async def require_login(request: Request, call_next):
     """Middleware: runs before every route, so new routes are locked by default."""
     path = request.url.path
-    if path in PUBLIC_PATHS or path.startswith(PUBLIC_PREFIX) or request.session.get("admin"):
+    if path in PUBLIC_PATHS or path.startswith(PUBLIC_PREFIXES) or request.session.get("admin"):
         return await call_next(request)
     if request.method == "GET" and "text/html" in request.headers.get("accept", ""):
         return RedirectResponse("/login", status_code=303)

@@ -214,7 +214,7 @@ class GeneratedAsset(TimestampMixin, Base):
             " OR (kind NOT IN ('slide', 'reel') AND text IS NOT NULL AND file_url IS NULL)",
             name="file_or_text",
         ),
-        CheckConstraint("starts_with(file_url, 'https://')", name="file_url_is_https"),
+        CheckConstraint("starts_with(file_url, 'https://') OR starts_with(file_url, '/media/')", name="file_url_is_public"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -223,7 +223,7 @@ class GeneratedAsset(TimestampMixin, Base):
     quality: Mapped[Quality] = mapped_column(choices(Quality, "quality"), default=Quality.PREVIEW)
     kind: Mapped[AssetKind] = mapped_column(choices(AssetKind, "kind"))
     position: Mapped[int] = mapped_column(default=1)  # slide order
-    file_url: Mapped[str | None] = mapped_column(String(1000))  # public link: Meta downloads from it
+    file_url: Mapped[str | None] = mapped_column(String(1000))  # or /media/... on our own site: add PUBLIC_URL before giving it to Meta
     text: Mapped[str | None] = mapped_column(Text)
 
     post: Mapped[Post] = relationship(back_populates="assets")

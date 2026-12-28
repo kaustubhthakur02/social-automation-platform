@@ -1,35 +1,111 @@
 {% extends "admin.html" %}
+{% macro copy(id, label) %}<button type="button" data-copy="{{ id }}">{{ label }}</button>{% endmacro %}
 {% block title %}{{ post.topic }}{% endblock %}
 {% block content %}
+<style>
+ .images{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0} .images img{width:150px;border-radius:8px;background:#eee;display:block}
+ .box{border:1px solid #ddd;border-radius:10px;padding:14px;margin:18px 0} .box p{margin:6px 0} .good{background:#dcfce7} .info{background:#eef2f7}
+ .text{white-space:pre-wrap;overflow-wrap:anywhere} form.inline{display:inline}
+ button:disabled{opacity:.6;cursor:default}
+</style>
 <div class="narrow">
 <h1>{{ post.topic }}</h1>
 <p class="hint">{{ post.business.name }} · {{ post.type.label if post.type else "No type" }} · {{ when.strftime("%a %-d %b %Y, %-I:%M %p") if when else "No date" }} · <span class="tag">{{ post.status.value|replace("_", " ")|capitalize }}</span></p>
-{% if post.notes %}<p style="white-space:pre-wrap"><b>Notes:</b> {{ post.notes }}</p>{% endif %}
+{% if post.notes %}<p class="text"><b>Notes:</b> {{ post.notes }}</p>{% endif %}
+{% if editable %}<p><a href="/posts/{{ post.id }}/edit">Edit details</a></p>{% endif %}
 {% if message %}<p class="error" role="alert">{{ message }}</p>{% endif %}
-{% if post.error %}<p class="error" role="alert" style="white-space:pre-wrap">{{ post.error }}</p>{% endif %}
+{% if post.error %}<p class="error text" role="alert">{{ post.error }}</p>{% endif %}
+
+{% for answer in answers %}
+<div class="box {{ 'good' if answer.decision.value == 'approved' else 'info' }}">
+ <b>Version {{ answer.round }}: {{ "approved" if answer.decision.value == "approved" else "not approved" }}</b>
+ {% if answer.reason %}<p class="text">{{ answer.reason }}</p>{% endif %}
+</div>
+{% endfor %}
+
+{% if link %}
+<div class="box info">
+ <b>Waiting for the client's answer</b>
+ {% if late %}<p class="error">The posting time has passed, so the client can't answer any more. Take it back, change the time and ask again.</p>{% endif %}
+ <p><label for="link">Approve link</label></p>
+ <input id="link" value="{{ link }}" readonly>
+ <p class="hint">Send it only to the client's approver: anyone with this link can approve the post.</p>
+ {% if link_is_local %}<p class="error">This link opens only on this laptop. The client can open links after the platform is on the server.</p>{% endif %}
+ {{ copy("link", "Copy link") }} <a class="button" href="{{ link }}" target="_blank" rel="noopener">Open it</a>
+ <form class="inline" method="post" action="/posts/{{ post.id }}/take-back"><button>Take back</button></form>
+ <p class="hint">Take it back to fix a mistake. This link then stops working.</p>
+</div>
+{% elif post.status.value == "approved" %}
+<p><b>Next:</b> schedule it in Buffer with the images and captions below.</p>
+{% elif post.status.value == "preparing" and not can_write %}
+<p>The AI is writing. Reload this page in a minute.</p>
+{% endif %}
 
 {% if can_write %}
-<form method="post" action="/posts/{{ post.id }}/write" style="margin:18px 0" onsubmit="const b=this.querySelector('button');b.disabled=true;b.textContent='Writing, this can take a minute...'">
- <button class="main">{{ "Write again" if slides else "Write with AI" }}</button>
- {% if editable %}<a class="button" href="/posts/{{ post.id }}/edit">Edit details</a>{% endif %}
- {% if slides %}<p class="hint">Writing again replaces the text below.</p>{% endif %}
+<form method="post" action="/posts/{{ post.id }}/write" style="margin:18px 0" data-busy="Writing, this can take a minute...">
+ <button class="{{ '' if slides else 'main' }}">{{ "Write again" if slides else "Write with AI" }}</button>
+ {% if slides or captions.instagram %}<p class="hint">This replaces the text and captions below, including your own changes.</p>{% endif %}
 </form>
-{% elif post.status.value == "preparing" %}
-<p>The AI is writing. Reload this page in a minute.</p>
 {% elif post.type and post.type.value == "reel" %}
-<p class="hint">The AI can't write Reels yet.</p>
+<p class="hint">Reels can't be written or uploaded yet.</p>
 {% endif %}
 
 {% for headline, body in slides %}
-{% if loop.first %}<h2>{{ "Text on the image" if slides|length == 1 else "Slides" }}</h2>
+{% if loop.first %}<h2>{{ "Text on the image" if slides|length == 1 else "Text on the slides" }}</h2>
 {% endif %}
 <div class="field"><b>{% if slides|length > 1 %}{{ loop.index }}. {% endif %}{{ headline }}</b><br>{{ body }}</div>
 {% endfor %}
-{% for title, text in captions %}
+
+{% if images %}
+<h2>{{ "Image" if images|length == 1 else "Images" }}</h2>
+<div class="images">{% for url in images %}<a href="{{ url }}" target="_blank" rel="noopener"><img src="{{ url }}" alt="Image {{ loop.index }}"></a>{% endfor %}</div>
+{% endif %}
+
+{% if changeable %}
+<h2>{{ "Images and captions" if not images else "Change images and captions" }}</h2>
+<form method="post" action="/posts/{{ post.id }}/content" enctype="multipart/form-data" data-busy="Saving...">
+ <div class="field">
+  <label for="images">{{ "Image" if max_images == 1 else "Images" }}</label>
+  <input id="images" type="file" name="images" accept="image/jpeg,image/png,image/webp"{% if max_images > 1 %} multiple{% endif %}>
+  <p class="hint">Best size: 1080 x 1350. JPG or PNG, up to {{ max_mb }} MB{% if max_images > 1 %} each, 2 to {{ max_images }} images. They are put in file name order: slide_1, slide_2, slide_3{% endif %}.{% if images %} Leave empty to keep the images above.{% endif %}</p>
+ </div>
+ <div class="field">
+  <label for="instagram">Instagram caption</label>
+  <textarea id="instagram" name="instagram" rows="9">{{ captions.instagram }}</textarea>
+ </div>
+ <div class="field">
+  <label for="facebook">Facebook caption</label>
+  <textarea id="facebook" name="facebook" rows="9">{{ captions.facebook }}</textarea>
+  <p class="hint">Leave empty to use the Instagram caption.</p>
+ </div>
+ <button class="{{ '' if post.status.value == 'prepared' else 'main' }}">Save</button>
+</form>
+{% if post.status.value == "prepared" %}
+<div class="box info">
+ <b>Ready to ask for approval</b>
+ <p class="hint">Save any changes first. You get a link to send to the client. They can say no {{ max_rounds }} times at most; this is version {{ answers|length + 1 }}.</p>
+ {% if late %}<p class="error">The posting time has passed. Change it under "Edit details" first.</p>
+ {% else %}<form method="post" action="/posts/{{ post.id }}/ask"><button class="main">Ask for approval</button></form>{% endif %}
+</div>
+{% endif %}
+{% else %}
+{% for id, title in (("instagram", "Instagram caption"), ("facebook", "Facebook caption")) if captions[id] %}
 <h2>{{ title }}</h2>
-<p style="white-space:pre-wrap;overflow-wrap:anywhere">{{ text }}</p>
+<p class="text" id="{{ id }}">{{ captions[id] }}</p>
+{{ copy(id, "Copy caption") }}
 {% endfor %}
+{% endif %}
 {% if cost %}<p class="hint">AI cost for this post so far: ${{ "%.4f"|format(cost) }}</p>{% endif %}
 <p><a href="/posts?business_id={{ post.business_id }}">Back to posts</a></p>
 </div>
+<script>
+ for (const form of document.querySelectorAll("form[data-busy]")) form.addEventListener("submit", () => {
+  const button = form.querySelector("button"); button.disabled = true; button.textContent = form.dataset.busy;
+ });
+ for (const button of document.querySelectorAll("[data-copy]")) button.addEventListener("click", async () => {
+  const source = document.getElementById(button.dataset.copy), label = button.textContent;
+  await navigator.clipboard.writeText(source.value ?? source.textContent);
+  button.textContent = "Copied"; setTimeout(() => button.textContent = label, 1500);
+ });
+</script>
 {% endblock %}

@@ -4,7 +4,7 @@ Address: https://social.kriyolabs.com. Folder on the server: `/opt/social-automa
 The shared Caddy (`/opt/server-infra`) handles https and forwards to the `social-api` container.
 
 The server also runs another live app. Run the commands below only inside `/opt/social-automation`,
-and never run `docker compose down -v`: `-v` deletes the database.
+and never run `docker compose down -v`: `-v` deletes the database and the uploaded images.
 
 ## First time
 
@@ -77,4 +77,10 @@ Daily at 02:30, kept for 14 days. Add with `crontab -e`:
 30 2 * * * cd /opt/social-automation && docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' | gzip > /root/social-$(date +\%F).sql.gz; find /root -maxdepth 1 -name 'social-*.sql.gz' -mtime +14 -delete
 ```
 
-Run the first part once by hand and check that the file isn't empty. Copy backups off the server now and then.
+And the uploaded images, daily at 02:40:
+
+```
+40 2 * * * cd /opt/social-automation && docker compose exec -T api tar cz -C /app media > /root/social-media-$(date +\%F).tar.gz; find /root -maxdepth 1 -name 'social-media-*.tar.gz' -mtime +14 -delete
+```
+
+Run the first part of each once by hand and check that the files aren't empty. Copy backups off the server now and then.

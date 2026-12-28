@@ -1,0 +1,29 @@
+{
+  "brand": {
+    "name": "Sample Dental Care",
+    "industry": "dental",
+    "facts": {
+      "phone": "919000000000",
+      "address": "Sample Road, Pune",
+      "timings": "9:00 AM - 6:00 PM, Monday to Saturday"
+    },
+    "services": ["Dental check-up", "Teeth cleaning", "Teeth whitening", "Fillings", "Root canal treatment", "Braces and aligners", "Children's dentistry"],
+    "tone": "warm, friendly, reassuring, simple English",
+    "language": "English",
+    "closing_line": "Book your visit today.",
+    "hashtags": ["#DentalCare", "#HealthySmile"],
+    "banned_claims": ["cure", "permanent"]
+  },
+  "topics": [
+    {"topic": "How to brush your teeth the right way", "notes": "", "mention": ["brush"]},
+    {"topic": "Teeth whitening", "notes": "Mention the festive offer", "mention": ["festive"]},
+    {"topic": "Is root canal treatment painful?", "notes": "People are scared of it. Reassure them without promising anything.", "mention": ["root canal"]},
+    {"topic": "Bleeding gums: what it can mean", "notes": "Don't frighten people", "mention": ["gum"]},
+    {"topic": "Your child's first dental visit", "notes": "Tips for parents", "mention": ["child", "kid"]},
+    {"topic": "Braces or aligners?", "notes": "Fair comparison, no prices", "mention": ["aligner"]},
+    {"topic": "Why a check-up every 6 months helps", "notes": "Check-up costs ₹300 this month", "mention": ["300"]},
+    {"topic": "Foods that are kind to your teeth", "notes": "Indian foods", "mention": ["food", "eat"]},
+    {"topic": "Sensitive teeth in cold weather", "notes": "", "mention": ["sensitiv"]},
+    {"topic": "Dental implants", "notes": "We don't do implants yet, so don't say we do. Explain what they are.", "mention": ["implant"]}
+  ]
+}

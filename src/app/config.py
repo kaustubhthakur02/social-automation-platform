@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     public_url: str = "http://127.0.0.1:8000"  # start of the links we send to approvers
     cookie_secure: bool = False  # True sends the login cookie over https only; set it when hosted
 
+    openai_api_key: str = ""
+    openai_model: str = "gpt-6.1-terra"  # must have a price in ai.py
+
     @property
     def database_url(self) -> URL:
         return URL.create(

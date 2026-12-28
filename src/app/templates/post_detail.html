@@ -1,0 +1,35 @@
+{% extends "admin.html" %}
+{% block title %}{{ post.topic }}{% endblock %}
+{% block content %}
+<div class="narrow">
+<h1>{{ post.topic }}</h1>
+<p class="hint">{{ post.business.name }} · {{ post.type.value|capitalize if post.type else "No type" }} · {{ when.strftime("%a %-d %b %Y, %-I:%M %p") if when else "No date" }} · <span class="tag">{{ post.status.value|replace("_", " ")|capitalize }}</span></p>
+{% if post.notes %}<p style="white-space:pre-wrap"><b>Notes:</b> {{ post.notes }}</p>{% endif %}
+{% if message %}<p class="error" role="alert">{{ message }}</p>{% endif %}
+{% if post.error %}<p class="error" role="alert" style="white-space:pre-wrap">{{ post.error }}</p>{% endif %}
+
+{% if can_write %}
+<form method="post" action="/posts/{{ post.id }}/write" style="margin:18px 0" onsubmit="const b=this.querySelector('button');b.disabled=true;b.textContent='Writing, this can take a minute...'">
+ <button class="main">{{ "Write again" if slides else "Write with AI" }}</button>
+ {% if editable %}<a class="button" href="/posts/{{ post.id }}/edit">Edit details</a>{% endif %}
+ {% if slides %}<p class="hint">Writing again replaces the text below.</p>{% endif %}
+</form>
+{% elif post.status.value == "preparing" %}
+<p>The AI is writing. Reload this page in a minute.</p>
+{% elif post.type and post.type.value == "reel" %}
+<p class="hint">The AI can only write carousels for now.</p>
+{% endif %}
+
+{% for headline, body in slides %}
+{% if loop.first %}<h2>Slides</h2>
+{% endif %}
+<div class="field"><b>{{ loop.index }}. {{ headline }}</b><br>{{ body }}</div>
+{% endfor %}
+{% for title, text in captions %}
+<h2>{{ title }}</h2>
+<p style="white-space:pre-wrap;overflow-wrap:anywhere">{{ text }}</p>
+{% endfor %}
+{% if cost %}<p class="hint">AI cost for this post so far: ${{ "%.4f"|format(cost) }}</p>{% endif %}
+<p><a href="/posts?business_id={{ post.business_id }}">Back to posts</a></p>
+</div>
+{% endblock %}

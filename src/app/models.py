@@ -59,6 +59,7 @@ class AssetKind(StrEnum):
     REEL = "reel"
     INSTAGRAM_CAPTION = "instagram_caption"  # captions include their hashtags
     FACEBOOK_CAPTION = "facebook_caption"
+    SLIDE_TEXT = "slide_text"  # what to draw on a slide: the headline, a line break, then the body
 
 
 class Quality(StrEnum):
@@ -221,3 +222,39 @@ class GeneratedAsset(TimestampMixin, Base):
     text: Mapped[str | None] = mapped_column(Text)
 
     post: Mapped[Post] = relationship(back_populates="assets")
+
+
+class UsageRecord(TimestampMixin, Base):
+    """What one paid AI call used and cost. Kept when the post is deleted: the money was still spent."""
+
+    __tablename__ = "usage_records"
+    __table_args__ = (Index("ix_usage_records_business_id_created_at", "business_id", "created_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    business_id: Mapped[int] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"))
+    post_id: Mapped[int | None] = mapped_column(ForeignKey("posts.id", ondelete="SET NULL"), index=True)
+    provider: Mapped[str] = mapped_column(String(50))
+    model: Mapped[str] = mapped_column(String(100))
+    input_tokens: Mapped[int]  # includes the cached and cache write tokens
+    cached_tokens: Mapped[int]
+    cache_write_tokens: Mapped[int]
+    output_tokens: Mapped[int]
+    cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6))
+
+
+class RunStep(TimestampMixin, Base):
+    """One step of one graph run (ARCHITECTURE.md, section 14.3). Shows which step made a bad post."""
+
+    __tablename__ = "run_steps"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[str] = mapped_column(String(32), index=True)  # the same for every step of one run
+    post_id: Mapped[int] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"), index=True)
+    step: Mapped[str] = mapped_column(String(50))
+    attempt: Mapped[int]
+    input_summary: Mapped[str] = mapped_column(Text)
+    output_summary: Mapped[str] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)
+    duration_ms: Mapped[int]
+    cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6))
+    prompt_version: Mapped[str] = mapped_column(String(20))

@@ -20,7 +20,7 @@
  {% for row in rows %}<tr>
   <td>{{ row.when.strftime("%a %-d %b %Y, %-I:%M %p") if row.when else "No date" }}</td>
   <td>{{ row.post.business.name }}</td>
-  <td>{{ row.post.topic }}{% if row.post.urgent %} <span class="tag">Urgent</span>{% endif %}</td>
+  <td><a href="/posts/{{ row.post.id }}">{{ row.post.topic }}</a>{% if row.post.urgent %} <span class="tag">Urgent</span>{% endif %}</td>
   <td>{{ row.post.type.value|capitalize if row.post.type else "" }}</td>
   <td><span class="tag">{{ row.post.status.value|replace("_", " ")|capitalize }}</span>{% if row.post.error %}<p class="error">{{ row.post.error }}</p>{% endif %}</td>
   <td>{% if row.editable %}<a href="/posts/{{ row.post.id }}/edit">Edit</a>{% endif %}</td>

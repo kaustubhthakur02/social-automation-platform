@@ -43,6 +43,12 @@ def db(connection):
         yield session
 
 
+@pytest.fixture(autouse=True)
+def no_real_ai(monkeypatch):
+    """Tests never spend money, even when .env has a key."""
+    monkeypatch.setattr(settings, "openai_api_key", "")
+
+
 PASSWORD = "correct horse battery"
 PASSWORD_HASH = hash_password(PASSWORD)
 

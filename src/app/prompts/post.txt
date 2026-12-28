@@ -1,0 +1,12 @@
+Topic: {{ topic }}
+Notes: {{ notes or "none" }}
+{%- if problems %}
+
+Your last answer:
+{{ last_answer }}
+
+It failed these checks. Fix every one and keep the rest as it was:
+{% for problem in problems -%}
+- {{ problem }}
+{% endfor -%}
+{% endif %}

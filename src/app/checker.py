@@ -1,0 +1,176 @@
+"""Checks the AI's answer in code before anyone sees it. Each problem is written so the AI can fix it."""
+
+import re
+import unicodedata
+from dataclasses import dataclass, field
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+@dataclass(frozen=True)
+class Limits:
+    """Used by both the prompt and the checks, so they can't disagree."""
+
+    slides: int = 5
+    headline_words: int = 8
+    body_words: int = 25
+    instagram_words: tuple[int, int] = (40, 120)
+    facebook_words: tuple[int, int] = (50, 150)
+    hashtags: int = 5  # including the business's own
+    caption_characters: int = 2200  # Instagram's limit
+
+
+LIMITS = Limits()
+CAPTION_SLACK = 0.2  # a caption a few words too long isn't worth paying for another try
+
+
+class Slide(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    headline: str = Field(description="Short headline")
+    body: str = Field(description="Supporting text")
+
+    @field_validator("headline", "body")
+    @classmethod
+    def one_line(cls, value: str) -> str:
+        return " ".join(value.split())
+
+
+class Carousel(BaseModel):
+    """The shape of the AI's answer. OpenAI's strict mode needs every field required and no extras."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    slides: list[Slide] = Field(description="The slides, in order")
+    instagram_caption: str
+    facebook_caption: str
+    hashtags: list[str]
+
+
+@dataclass(frozen=True)
+class Rules:
+    """What one business's posts are checked against."""
+
+    banned: list[str] = field(default_factory=list)
+    language: str = "English"
+    closing_line: str = ""
+    brand_hashtags: list[str] = field(default_factory=list)
+    sources: str = ""  # every fact we gave the AI
+
+
+def join_hashtags(brand: list[str], topic: list[str]) -> list[str]:
+    """The business's hashtags first, no repeats, at most LIMITS.hashtags."""
+    unique = {}
+    for tag in brand + topic:
+        tag = "#" + tag.strip().lstrip("#")
+        if len(tag) > 1:
+            unique.setdefault(tag.lower(), tag)
+    return list(unique.values())[: LIMITS.hashtags]
+
+
+def full_caption(caption: str, carousel: Carousel, rules: Rules) -> str:
+    """The caption as it will be published."""
+    return f"{caption.strip()}\n\n{' '.join(join_hashtags(rules.brand_hashtags, carousel.hashtags))}"
+
+
+def simplify(text: str) -> str:
+    """Same text for curly and straight quotes, any dash, and any spacing."""
+    text = unicodedata.normalize("NFKC", text).replace("’", "'").replace("‘", "'")
+    return " ".join(re.sub(r"[-‐‑‒–—]", " ", text).lower().split())
+
+
+def has_phrase(text: str, phrase: str) -> bool:
+    phrase = simplify(phrase)
+    return bool(phrase) and re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", simplify(text)) is not None
+
+
+def tag_has_phrase(tag: str, phrase: str) -> bool:
+    """#PainFreeDentist and #painfreedentist both contain "pain-free"."""
+    words = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", tag.lstrip("#")).replace("_", " ")
+    joined = simplify(phrase).replace(" ", "")
+    # Short words appear inside innocent ones ("cure" in "manicure"), so those need a word of their own
+    return has_phrase(words, phrase) or (len(joined) >= 7 and joined in tag.lower().replace("_", ""))
+
+
+PRICE = re.compile(r"(?:₹|\brs\.?|\binr|\$|€|£)\s*(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)\s*(?:rupees|/-)", re.IGNORECASE)
+PERCENT = re.compile(r"(\d+(?:\.\d+)?)\s*(?:%|percent\b|per cent\b)", re.IGNORECASE)
+PHONE = re.compile(r"\+?\d[\d\s()-]{6,}\d")
+LINK = re.compile(r"https?://\S+|\bwww\.\S+|\b[\w-]+\.(?:com|in|org|net|co)\b|\S+@\S+\.\w+")
+
+
+def invented_details(text: str, sources: str) -> list[str]:
+    """Prices, percentages, phone numbers and links that aren't in the facts we gave."""
+    numbers = {n.replace(",", "") for n in re.findall(r"\d[\d,]*(?:\.\d+)?", sources)}
+    source_digits = re.sub(r"[\s()+-]", "", sources)
+    found = []
+    for pattern in (PRICE, PERCENT):
+        for match in pattern.finditer(text):
+            number = next(filter(None, match.groups())).rstrip(",").replace(",", "")
+            if number not in numbers:
+                found.append(match.group().strip())
+    for match in PHONE.finditer(text):
+        digits = re.sub(r"\D", "", match.group())
+        if len(digits) >= 8 and digits not in source_digits:
+            found.append(match.group().strip())
+    for match in LINK.finditer(text):
+        if match.group().rstrip(".,!?)").lower() not in sources.lower():
+            found.append(match.group())
+    return list(dict.fromkeys(found))
+
+
+def other_script(text: str) -> bool:
+    return any(c.isalpha() and not unicodedata.name(c, "").startswith(("LATIN", "FEMININE", "MASCULINE")) for c in text)
+
+
+def check(carousel: Carousel, rules: Rules) -> list[str]:
+    """Return the problems. An empty list means the text can be used."""
+    problems = []
+
+    if len(carousel.slides) != LIMITS.slides:
+        problems.append(f"There are {len(carousel.slides)} slides; exactly {LIMITS.slides} are needed.")
+    for number, slide in enumerate(carousel.slides, start=1):
+        for name, text, limit in (
+            ("headline", slide.headline, LIMITS.headline_words),
+            ("body", slide.body, LIMITS.body_words),
+        ):
+            words = len(text.split())
+            if not words:
+                problems.append(f"Slide {number} {name} is empty.")
+            elif words > limit:
+                problems.append(f"Slide {number} {name} has {words} words; the limit is {limit}.")
+        if any(unicodedata.category(c) == "So" for c in slide.headline + slide.body):
+            problems.append(f"Slide {number} has an emoji. Remove it.")
+
+    for name, caption, (low, high) in (
+        ("Instagram caption", carousel.instagram_caption, LIMITS.instagram_words),
+        ("Facebook caption", carousel.facebook_caption, LIMITS.facebook_words),
+    ):
+        words = len(caption.split())
+        if not low * (1 - CAPTION_SLACK) <= words <= high * (1 + CAPTION_SLACK):
+            problems.append(f"{name} has {words} words; it needs {low} to {high}.")
+        if len(full_caption(caption, carousel, rules)) > LIMITS.caption_characters:
+            problems.append(f"{name} is too long; the limit is {LIMITS.caption_characters} characters.")
+        if re.search(r"#\w", caption):
+            problems.append(f"{name} has a hashtag inside it. Move it to the hashtags list.")
+        if rules.closing_line and simplify(rules.closing_line).rstrip(".!") not in simplify(caption):
+            problems.append(f'{name} must end with the closing line: "{rules.closing_line}"')
+
+    for tag in carousel.hashtags:
+        if not re.fullmatch(r"#[^\s#.,!?&'-]+", tag):
+            problems.append(f"Hashtag '{tag}' must be # followed by one word, with no spaces or punctuation.")
+    total = len(join_hashtags(rules.brand_hashtags, carousel.hashtags))
+    if total < LIMITS.hashtags:
+        problems.append(f"Add {LIMITS.hashtags - total} more different hashtags.")
+
+    text = "\n".join(
+        [part for slide in carousel.slides for part in (slide.headline, slide.body)]
+        + [carousel.instagram_caption, carousel.facebook_caption]
+    )
+    for phrase in rules.banned:
+        if has_phrase(text, phrase) or any(tag_has_phrase(tag, phrase) for tag in carousel.hashtags):
+            problems.append(f"Uses the banned phrase '{phrase}'. Remove it.")
+    for detail in invented_details(text, rules.sources):
+        problems.append(f"'{detail}' is not in the given facts. Remove it.")
+    if rules.language.lower() == "english" and other_script(text):
+        problems.append("Some text is not in English. Write everything in English.")
+    return problems

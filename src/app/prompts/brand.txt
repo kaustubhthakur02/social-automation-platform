@@ -1,0 +1,13 @@
+The business (use only these facts):
+{{ facts }}
+
+Language: write everything in {{ language }}.
+{% if tone %}Tone: {{ tone }}
+{% endif -%}
+{% if closing_line %}Closing line: {{ closing_line }}
+{% endif -%}
+{% if style_guide %}Style guide: {{ style_guide }}
+{% endif -%}
+{% if extra_instructions %}Extra instructions: {{ extra_instructions }}
+{% endif -%}
+Banned phrases: {{ banned|join(", ") if banned else "none" }}

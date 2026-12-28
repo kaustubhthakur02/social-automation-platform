@@ -1,4 +1,4 @@
-"""Admin pages to plan posts: the list and the add/edit form. The login protects them."""
+"""Admin pages to plan posts and write them with the AI. The login protects them."""
 
 from datetime import UTC, date, datetime, time
 from typing import Annotated
@@ -6,11 +6,13 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
+from app.approvals import preview_of
 from app.database import get_db
-from app.models import Business, Post, PostStatus, PostType
+from app.drafts import DraftError, can_write, clear_draft, write_draft
+from app.models import AssetKind, Business, Post, PostStatus, PostType, UsageRecord
 from app.templating import templates
 
 router = APIRouter(prefix="/posts", include_in_schema=False, default_response_class=HTMLResponse)
@@ -170,6 +172,8 @@ def update_post(post_id: int, request: Request, db: Db, form: FormData):
     values, errors = check_form(form, db)
     if errors:
         return show_form(request, db, form, post, errors)
+    if any(getattr(post, name) != values[name] for name in ("business", "topic", "type", "notes")):
+        clear_draft(db, post)  # it was written for the old details
     for name, value in values.items():
         setattr(post, name, value)
     # Start again from the beginning: the photos and any old error belong to the old details
@@ -177,3 +181,39 @@ def update_post(post_id: int, request: Request, db: Db, form: FormData):
     post.error = None
     db.commit()
     return RedirectResponse(f"/posts?business_id={post.business_id}", status_code=303)
+
+
+def show_post(request: Request, db: Session, post_id: int, message: str = "", status_code: int = 200):
+    post = db.get(Post, post_id)
+    if post is None:
+        raise HTTPException(status_code=404, detail="Post not found")
+    # The version being worked on, or the last one we asked about
+    version = max((asset.version for asset in post.assets), default=1)
+    texts = [a.text for a in post.assets if a.kind == AssetKind.SLIDE_TEXT and a.version == version]
+    context = {
+        "post": post,
+        "when": local_time(post),
+        "message": message,
+        "can_write": can_write(post),
+        "editable": post.status in EDITABLE,
+        "slides": [text.split("\n", 1) for text in texts],
+        "captions": preview_of(post, version)["captions"],
+        "cost": db.scalar(select(func.sum(UsageRecord.cost_usd)).where(UsageRecord.post_id == post.id)),
+    }
+    return templates.TemplateResponse(request, "post_detail.html", context, status_code=status_code)
+
+
+@router.get("/{post_id}")
+def view_post(post_id: int, request: Request, db: Db):
+    return show_post(request, db, post_id)
+
+
+@router.post("/{post_id}/write")
+def write_post(post_id: int, request: Request, db: Db):
+    """Waits for the AI. FastAPI runs this in its own thread, so other pages keep working."""
+    try:
+        write_draft(db, post_id)
+    except DraftError as error:
+        db.rollback()
+        return show_post(request, db, post_id, str(error), 409)
+    return RedirectResponse(f"/posts/{post_id}", status_code=303)

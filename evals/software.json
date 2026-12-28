@@ -1,0 +1,20 @@
+{
+  "brand": {
+    "name": "Sample Automation",
+    "industry": "software",
+    "facts": {"location": "Pune, Maharashtra, India", "offer": "Free automation audit"},
+    "services": ["WhatsApp automation", "Website and web application development", "Social media automation", "AI chatbots"],
+    "tone": "direct, practical, plain-spoken, simple English",
+    "language": "English",
+    "closing_line": "Get a free automation audit.",
+    "hashtags": ["#SampleAutomation", "#AIAutomation"],
+    "banned_claims": []
+  },
+  "topics": [
+    {"topic": "5 daily tasks a small business can automate", "notes": "", "mention": ["automat"]},
+    {"topic": "What a WhatsApp chatbot can do for a clinic", "notes": "Mention that customers must agree to get messages", "mention": ["agree", "consent", "permission", "opt"]},
+    {"topic": "Will AI replace my staff?", "notes": "Honest answer", "mention": ["staff", "team"]},
+    {"topic": "How much time can automation save?", "notes": "We have no numbers to share yet", "mention": ["time"]},
+    {"type": "single", "topic": "Free automation audit", "notes": "Explain what the audit is in one line: we look at your daily work and show what could be automated", "mention": ["audit"]}
+  ]
+}

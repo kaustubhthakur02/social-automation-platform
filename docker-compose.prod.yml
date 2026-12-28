@@ -1,0 +1,61 @@
+# The server's setup. Needs the shared Caddy from server-infra, which creates the "proxy" network.
+# COMPOSE_FILE in the server's .env makes plain "docker compose" commands use this file.
+name: social-automation
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  db:
+    image: postgres:17
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set it in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set it in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - internal # no ports: the database can't be reached from the internet
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 512m
+    logging: *logging
+
+  api:
+    build: .
+    container_name: social-api # the name Caddy forwards to
+    restart: always
+    env_file: .env
+    environment:
+      POSTGRES_HOST: db
+      PUBLIC_URL: https://social.kriyolabs.com
+      COOKIE_SECURE: "true"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - internal
+      - proxy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    mem_limit: 512m
+    logging: *logging
+
+networks:
+  internal:
+  proxy:
+    external: true
+
+volumes:
+  pgdata:

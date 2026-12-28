@@ -1,0 +1,11 @@
+# Leave everything out except what the Dockerfile copies, so .env can never end up in the image
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!alembic.ini
+!src
+!migrations
+!scripts
+**/__pycache__
+**/.DS_Store

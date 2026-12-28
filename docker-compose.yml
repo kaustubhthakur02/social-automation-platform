@@ -1,3 +1,4 @@
+# For the laptop: only the database. The server uses docker-compose.prod.yml.
 services:
   db:
     image: postgres:17
@@ -6,7 +7,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432" # this laptop only
     volumes:
       - pgdata:/var/lib/postgresql/data
 

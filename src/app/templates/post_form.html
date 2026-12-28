@@ -1,0 +1,59 @@
+{% extends "admin.html" %}
+{% macro error(name) %}{% if errors[name] %}<p class="error" id="{{ name }}-error">{{ errors[name] }}</p>{% endif %}{% endmacro %}
+{% block title %}{{ "Edit post" if post else "Add post" }}{% endblock %}
+{% block content %}
+<div class="narrow">
+<h1>{{ "Edit post" if post else "Add post" }}</h1>
+{% if not businesses %}
+<p>There are no clients yet. Add one first with <b>POST /businesses</b> on the <a href="/docs">API page</a>.</p>
+{% else %}
+{% if errors %}<p class="error" role="alert">Nothing was saved. Please fix the fields marked below.</p>{% endif %}
+{% if post and post.error %}<p class="error">Problem: {{ post.error }}</p>{% endif %}
+<form method="post" style="margin-top:18px">
+ <div class="field">
+  <label for="business_id">Client</label>
+  <select id="business_id" name="business_id" required>
+   <option value="">Choose a client</option>
+   {% for b in businesses %}<option value="{{ b.id }}"{% if b.id|string == form.business_id %} selected{% endif %}>{{ b.name }} ({{ b.timezone }})</option>{% endfor %}
+  </select>
+  {{ error("business_id") }}
+ </div>
+ <div class="field">
+  <label for="topic">Topic</label>
+  <input id="topic" name="topic" value="{{ form.topic or '' }}" maxlength="{{ limits.topic }}" placeholder="Teeth whitening" required>
+  {{ error("topic") }}
+ </div>
+ <fieldset>
+  <legend>Type</legend>
+  {% for t in types %}<label><input type="radio" name="type" value="{{ t.value }}" required{% if form.type == t.value %} checked{% endif %}> {{ t.value|capitalize }}</label>{% endfor %}
+  {{ error("type") }}
+ </fieldset>
+ <div class="field">
+  <div class="pair">
+   <div><label for="day">Date</label><input id="day" type="date" name="day" value="{{ form.day or '' }}" required></div>
+   <div><label for="clock">Time</label><input id="clock" type="time" name="clock" value="{{ form.clock or '' }}" required></div>
+  </div>
+  <p class="hint">In the client's own timezone, shown next to their name.</p>
+  {{ error("day") }}
+ </div>
+ <div class="field">
+  <label for="drive_folder">Photo folder</label>
+  <input id="drive_folder" name="drive_folder" value="{{ form.drive_folder or '' }}" maxlength="{{ limits.drive_folder }}" placeholder="Teeth whitening">
+  <p class="hint">The folder's name inside this client's Drive folder. You can add it later.</p>
+  {{ error("drive_folder") }}
+ </div>
+ <div class="field">
+  <label for="notes">Notes for the AI (optional)</label>
+  <textarea id="notes" name="notes" rows="4" maxlength="{{ limits.notes }}" placeholder="Mention the festive offer">{{ form.notes or "" }}</textarea>
+  {{ error("notes") }}
+ </div>
+ <div class="field">
+  <label><input type="checkbox" name="urgent" value="1"{% if form.urgent %} checked{% endif %}> Urgent</label>
+  <p class="hint">Make it soon, instead of with next week's batch.</p>
+ </div>
+ <button class="main">{{ "Save changes" if post else "Add post" }}</button>
+ <a class="button" href="/posts">Cancel</a>
+</form>
+{% endif %}
+</div>
+{% endblock %}

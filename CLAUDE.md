@@ -18,6 +18,7 @@ FastAPI + SQLAlchemy 2 + Alembic + Postgres 17. Python 3.12, managed with uv.
 - `src/app/auth.py` admin login; every path needs it unless listed in `PUBLIC_PATHS`
 - `src/app/businesses.py` business and brand profile routes
 - `src/app/approvals.py` asks for approval and serves the approve page (`templates/approve.html`)
+- `src/app/posts.py` admin pages to plan posts (list, add, edit)
 - `src/app/publisher.py` Instagram and Facebook, `whatsapp.py` sending, `webhook.py` receiving
 - `migrations/` Alembic; `tests/` use a separate `<POSTGRES_DB>_test` database
 

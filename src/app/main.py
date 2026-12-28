@@ -11,6 +11,7 @@ from app.auth import require_login
 from app.auth import router as auth_router
 from app.businesses import router as businesses_router
 from app.config import settings
+from app.posts import router as posts_router
 from app.publisher import PublishError, publish_facebook, publish_image
 from app.webhook import router as webhook_router
 
@@ -28,6 +29,7 @@ app.include_router(auth_router)
 app.include_router(webhook_router)
 app.include_router(businesses_router)
 app.include_router(approvals_router)
+app.include_router(posts_router)
 
 PAGE = """<!doctype html>
 <html><head><meta charset="utf-8"><title>KriyoLabs Social Automation</title>
@@ -41,7 +43,7 @@ PAGE = """<!doctype html>
  .good{{background:#dcfce7}} .bad{{background:#fee2e2}}
  .where label{{display:inline-block;margin-right:18px}}
 </style></head><body>
-<form method="post" action="/logout" style="float:right"><a href="/docs">API docs</a> <button>Log out</button></form>
+<form method="post" action="/logout" style="float:right"><a href="/posts">Posts</a> <a href="/docs">API docs</a> <button>Log out</button></form>
 <h1>KriyoLabs Social Automation</h1>
 <p>Review the post below. It is published to the connected Instagram Business account and
 Facebook Page only after you press <b>Approve and publish</b>.</p>

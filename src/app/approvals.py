@@ -6,13 +6,11 @@ anything (WhatsApp opens links itself to build previews); only the buttons do.
 
 import logging
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
-from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -28,10 +26,10 @@ from app.models import (
     PostStatus,
     Quality,
 )
+from app.templating import templates
 
 log = logging.getLogger("approvals")
 router = APIRouter(include_in_schema=False)
-templates = Jinja2Templates(Path(__file__).parent / "templates")
 
 QUICK_REASONS = ["Text too long", "Wrong information", "Change the photo", "Change the design", "Change the caption"]
 MAX_COMMENT = 2000

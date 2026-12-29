@@ -1,0 +1,22 @@
+{% extends "admin.html" %}
+{% block title %}Publish by hand{% endblock %}
+{% block content %}
+<div class="top"><div><h1>Publish by hand</h1>
+<p class="hint">Review the post below. It is published to the connected Instagram Business account and Facebook Page only after you press <b>Approve and publish</b>.</p></div></div>
+{% for good, text, link in results %}<div class="note {{ 'good' if good else 'bad' }}" role="status">{{ text }}{% if link %} <a href="{{ link }}" target="_blank" rel="noopener noreferrer">View post</a>{% endif %}</div>{% endfor %}
+<div class="split">
+<form class="card pad" method="post" action="/publish">
+ <div class="field"><label for="image_url">Image link (public JPEG)</label><input id="image_url" name="image_url" value="{{ image_url }}" required></div>
+ <div class="field"><label for="caption">Caption</label><textarea id="caption" name="caption" rows="5" required>{{ caption }}</textarea></div>
+ <div class="field"><label for="hashtags">Hashtags</label><input id="hashtags" name="hashtags" value="{{ hashtags }}" placeholder="#kriyolabs #automation"></div>
+ <fieldset><legend>Publish to:</legend>
+  <label class="check"><input type="checkbox" name="instagram" value="1"{% if instagram %} checked{% endif %}> Instagram</label>
+  <label class="check"><input type="checkbox" name="facebook" value="1"{% if facebook %} checked{% endif %}> Facebook</label>
+ </fieldset>
+ <button class="main">Approve and publish</button>
+</form>
+{% if image_url %}<aside><div class="card phone"><header><img src="{{ static('icon.svg') }}" alt="" width="36" height="36">KriyoLabs</header><img src="{{ image_url }}" alt="Post preview" style="display:block;width:100%"><div class="body"><p class="caption">{{ caption }}
+
+{{ hashtags }}</p></div></div></aside>{% endif %}
+</div>
+{% endblock %}

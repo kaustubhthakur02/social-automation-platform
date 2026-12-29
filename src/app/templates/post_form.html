@@ -1,20 +1,22 @@
 {% extends "admin.html" %}
+{% import "ui.html" as ui %}
 {% macro error(name) %}{% if errors[name] %}<p class="error" id="{{ name }}-error">{{ errors[name] }}</p>{% endif %}{% endmacro %}
 {% block title %}{{ "Edit post" if post else "Add post" }}{% endblock %}
 {% block content %}
 <div class="narrow">
-<h1>{{ "Edit post" if post else "Add post" }}</h1>
+{{ ui.back("/posts/" ~ post.id if post else "/posts", post.topic if post else "Posts") }}
+<div class="top"><h1>{{ "Edit post" if post else "Add post" }}</h1></div>
 {% if not businesses %}
-<p>There are no clients yet. Add one first with <b>POST /businesses</b> on the <a href="/docs">API page</a>.</p>
+<div class="card empty"><canvas data-robot="chatbot" aria-hidden="true"></canvas><h2>There are no clients yet</h2><p>A post belongs to a client, so add one first.</p><a class="button main" href="/clients/new">Add the first client</a></div>
 {% else %}
-{% if errors %}<p class="error" role="alert">Nothing was saved. Please fix the fields marked below.</p>{% endif %}
-{% if post and post.error %}<p class="error">Problem: {{ post.error }}</p>{% endif %}
-<form method="post" style="margin-top:18px">
+{% if errors %}{{ ui.problem("Nothing was saved. Please fix the fields marked below.") }}{% endif %}
+{% if post and post.error %}{{ ui.problem("Problem: " ~ post.error) }}{% endif %}
+<form method="post" class="card pad">
  <div class="field">
   <label for="business_id">Client</label>
   <select id="business_id" name="business_id" required>
    <option value="">Choose a client</option>
-   {% for b in businesses %}<option value="{{ b.id }}"{% if b.id|string == form.business_id %} selected{% endif %}>{{ b.name }} ({{ b.timezone }})</option>{% endfor %}
+   {% for b in businesses %}<option value="{{ b.id }}"{% if b.id|string == form.business_id %} selected{% endif %} data-times="{{ b.brand_profile.posting_times|join(",") }}">{{ b.name }} ({{ b.timezone }})</option>{% endfor %}
   </select>
   {{ error("business_id") }}
  </div>
@@ -25,7 +27,7 @@
  </div>
  <fieldset>
   <legend>Type</legend>
-  {% for t in types %}<label><input type="radio" name="type" value="{{ t.value }}" required{% if form.type == t.value %} checked{% endif %}> {{ t.label }}</label>{% endfor %}
+  <div class="pick">{% for t in types %}<label><input type="radio" name="type" value="{{ t.value }}" required{% if form.type == t.value %} checked{% endif %}>{{ ui.icon(t.value) }}{{ t.label }}</label>{% endfor %}</div>
   {{ error("type") }}
  </fieldset>
  <div class="field">
@@ -33,6 +35,7 @@
    <div><label for="day">Date</label><input id="day" type="date" name="day" value="{{ form.day or '' }}" required></div>
    <div><label for="clock">Time</label><input id="clock" type="time" name="clock" value="{{ form.clock or '' }}" required></div>
   </div>
+  <div class="chips" data-times-for="business_id" hidden></div>
   <p class="hint">In the client's own timezone, shown next to their name.</p>
   {{ error("day") }}
  </div>
@@ -52,8 +55,8 @@
   <p class="hint">Make it within the hour. Otherwise it is made on the Thursday before its week.</p>
  </div>
  {% if post %}<p class="hint">Changing the client, topic, type or notes removes the text and images made so far. Changing the date or time keeps them.</p>{% endif %}
- <button class="main">{{ "Save changes" if post else "Add post" }}</button>
- <a class="button" href="/posts">Cancel</a>
+ <div class="actions"><button class="main">{{ "Save changes" if post else "Add post" }}</button>
+ <a class="button" href="/posts">Cancel</a></div>
 </form>
 {% endif %}
 </div>

@@ -1,9 +1,9 @@
 import secrets
-from html import escape
 from typing import Annotated
 
-from fastapi import FastAPI, Form
+from fastapi import FastAPI, Form, Request
 from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.accounts import router as accounts_router
@@ -11,8 +11,10 @@ from app.approvals import router as approvals_router
 from app.auth import require_login
 from app.auth import router as auth_router
 from app.businesses import router as businesses_router
+from app.clients import router as clients_router
 from app.config import settings
 from app.dashboard import router as dashboard_router
+from app.home import router as home_router
 from app.images import router as images_router
 from app.lessons import router as lessons_router
 from app.logins import router as logins_router
@@ -20,6 +22,7 @@ from app.looks import router as looks_router
 from app.photos import router as photos_router
 from app.posts import router as posts_router
 from app.publisher import PublishError, publish_facebook, publish_instagram
+from app.templating import STATIC, templates
 from app.webhook import router as webhook_router
 
 app = FastAPI(title="Social Automation")
@@ -44,48 +47,18 @@ app.include_router(lessons_router)
 app.include_router(accounts_router)
 app.include_router(logins_router)
 app.include_router(dashboard_router)
+app.include_router(clients_router)
+app.include_router(home_router)
 
-PAGE = """<!doctype html>
-<html><head><meta charset="utf-8"><title>KriyoLabs Social Automation</title>
-<style>
- body{{font-family:system-ui,sans-serif;max-width:560px;margin:40px auto;padding:0 16px;color:#222}}
- .card{{border:1px solid #ddd;border-radius:12px;padding:20px}}
- img{{width:100%;border-radius:8px}}
- textarea,input[type=text]{{width:100%;box-sizing:border-box;padding:8px;margin:6px 0 14px;font:inherit}}
- button{{padding:12px 20px;border:0;border-radius:8px;font:inherit;cursor:pointer}}
- .ok{{background:#16a34a;color:#fff}} .msg{{padding:12px;border-radius:8px;margin-bottom:16px}}
- .good{{background:#dcfce7}} .bad{{background:#fee2e2}}
- .where label{{display:inline-block;margin-right:18px}}
-</style></head><body>
-<form method="post" action="/logout" style="float:right"><a href="/posts">Posts</a> <a href="/docs">API docs</a> <button>Log out</button></form>
-<h1>KriyoLabs Social Automation</h1>
-<p>Review the post below. It is published to the connected Instagram Business account and
-Facebook Page only after you press <b>Approve and publish</b>.</p>
-{message}
-<div class="card">
- <form method="post" action="/publish">
-  <label>Image link (public JPEG)</label>
-  <input type="text" name="image_url" value="{image_url}" required>
-  {preview}
-  <label>Caption</label>
-  <textarea name="caption" rows="4" required>{caption}</textarea>
-  <label>Hashtags</label>
-  <input type="text" name="hashtags" value="{hashtags}" placeholder="#kriyolabs #automation">
-  <div class="where"><b>Publish to:</b><br>
-   <label><input type="checkbox" name="instagram" value="1" {ig_checked}> Instagram</label>
-   <label><input type="checkbox" name="facebook" value="1" {fb_checked}> Facebook</label>
-  </div><br>
-  <button class="ok" type="submit">Approve and publish</button>
- </form>
-</div></body></html>"""
+app.mount("/static", StaticFiles(directory=STATIC))
 
 
-def render(image_url="", caption="", hashtags="", instagram=True, facebook=True, message="") -> str:
-    preview = f'<img src="{escape(image_url)}" alt="Post preview">' if image_url else ""
-    return PAGE.format(
-        image_url=escape(image_url), caption=escape(caption), hashtags=escape(hashtags), message=message,
-        preview=preview, ig_checked="checked" if instagram else "", fb_checked="checked" if facebook else "",
-    )
+def render(request: Request, image_url="", caption="", hashtags="", instagram=True, facebook=True, results=()):
+    context = {
+        "image_url": image_url, "caption": caption, "hashtags": hashtags,
+        "instagram": instagram, "facebook": facebook, "results": results,
+    }  # fmt: skip
+    return templates.TemplateResponse(request, "publish.html", context)
 
 
 def full_caption(caption: str, hashtags: str) -> str:
@@ -98,9 +71,10 @@ def health():
     return {"status": "ok"}
 
 
-@app.get("/", response_class=HTMLResponse)
-def home():
+@app.get("/publish", response_class=HTMLResponse)
+def publish_page(request: Request):
     return render(
+        request,
         image_url="https://picsum.photos/id/1015/1080/1080.jpg",
         caption="Draft caption waiting for approval.",
         hashtags="#kriyolabs #automation",
@@ -109,6 +83,7 @@ def home():
 
 @app.post("/publish", response_class=HTMLResponse)
 def publish(
+    request: Request,
     image_url: Annotated[str, Form()],
     caption: Annotated[str, Form()],
     hashtags: Annotated[str, Form()] = "",
@@ -118,19 +93,15 @@ def publish(
     targets = [("Instagram", publish_instagram, settings.ig_user_id)] * bool(instagram)
     targets += [("Facebook", publish_facebook, settings.fb_page_id)] * bool(facebook)
     if not targets:
-        notice = '<div class="msg bad">Choose Instagram, Facebook or both.</div>'
-        return render(image_url, caption, hashtags, bool(instagram), bool(facebook), notice)
+        notice = [(False, "Choose Instagram, Facebook or both.", None)]
+        return render(request, image_url, caption, hashtags, bool(instagram), bool(facebook), notice)
 
     text = full_caption(caption, hashtags)
-    lines = []
+    results = []
     for name, send, account_id in targets:
         try:
             result = send(account_id, [image_url], text)
-            link = escape(result.link or "")
-            lines.append(
-                f'<div class="msg good">{name}: published (ID {escape(result.post_id)}). '
-                f'<a href="{link}" target="_blank">View post</a></div>'
-            )
+            results.append((True, f"{name}: published (ID {result.post_id}).", result.link))
         except PublishError as error:
-            lines.append(f'<div class="msg bad">{name} failed: {escape(str(error))}</div>')
-    return render(image_url, caption, hashtags, bool(instagram), bool(facebook), "".join(lines))
+            results.append((False, f"{name} failed: {error}", None))
+    return render(request, image_url, caption, hashtags, bool(instagram), bool(facebook), results)

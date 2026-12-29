@@ -21,7 +21,7 @@ FastAPI + SQLAlchemy 2 + Alembic + Postgres 17. Python 3.12, managed with uv. Re
 
 - `src/app/config.py` settings, `database.py` session, `models.py` tables, `schemas.py` API input and output
 - `src/app/auth.py` login of the admin and of clients; every path needs the admin unless listed in `PUBLIC_PATHS` or under `/my`
-- `src/app/businesses.py` business and brand profile routes
+- `src/app/businesses.py` the API for businesses and brand profiles; `clients.py` the pages to add a client and change their details, and what is still to set up; `home.py` the first page after login
 - `src/app/approvals.py` asks for approval and serves the approve page (`templates/approve.html`)
 - `src/app/feedback.py` reads a client's comment with the AI: what to change in this post (`Approval.changes`) and lessons for the next ones (`FeedbackRule`)
 - `src/app/lessons.py` a client's memory for the AI (lessons, word limits, first-try approvals as examples) and the page to change the lessons
@@ -41,6 +41,7 @@ FastAPI + SQLAlchemy 2 + Alembic + Postgres 17. Python 3.12, managed with uv. Re
 - `src/app/tracking.py` saves the numbers of published posts (`Metric`), fetched daily or typed on the post page; `insights.py` the only file that reads them from Meta (Buffer's come from `buffer.py`)
 - `src/app/results.py` counts them: by topic, type and time, ideas for next posts, first-try approvals. `dashboard.py` shows them and the calendar, to you and, under `/my`, to a client
 - `src/app/logins.py` each client's login (`Business.login_name`), and `logged_in_client`, the check behind every `/my` page
+- `src/app/templates/` the pages: `admin.html` is the frame, `client.html` the same for clients, `ui.html` the shared pieces (icons, status labels, avatars, carousel). `src/app/static/` the one stylesheet and script, and the fonts; `templating.py` gives their addresses
 - `src/app/whatsapp.py` sending, `webhook.py` receiving
 - `migrations/` Alembic; `tests/` use a separate `<POSTGRES_DB>_test` database
 - `Dockerfile`, `docker-compose.prod.yml`, `DEPLOY.md` the server, https://social.kriyolabs.com
@@ -65,13 +66,17 @@ FastAPI + SQLAlchemy 2 + Alembic + Postgres 17. Python 3.12, managed with uv. Re
 - Reminders are sent by a person through a wa.me link until the Meta app is Live. An unanswered post is skipped at its posting time.
 - `ready` means approved, and checked by `finalize_approved`. Publishing takes only `ready` posts.
 - Never post twice. `Publication` is saved as `sending` before the call. Raise `TryAgain` only when the post is surely not online, `Unsure` when it may be: only a person may repeat that one.
-- Only the worker publishes. Buttons change the `Publication` and the worker does the rest. The page at `/` is the exception: it publishes at once, for Meta's App Review.
+- Only the worker publishes. Buttons change the `Publication` and the worker does the rest. The page at `/publish` is the exception: it publishes at once, for Meta's App Review.
 - A post more than 2 hours late waits for a person. Accounts connected after the posting time are not used for that post: it may have been posted by hand.
 - A social account belongs to one client. Tokens stay in `.env`, and go in request headers, never in addresses (those are logged).
 - Run one worker, with `--pool solo`: two would do the jobs twice.
-- A client who is logged in gets only `/my` pages. Those take the business only from `Client` (the session), never from the address, and never show `Post.error`, notes or costs.
+- A client who is logged in gets only `/my` pages. Those take the business only from `Client` (the session), never from the address, and never show `Post.error`, notes or costs. A picture there is `seen_image`: the version we asked them about, never a newer draft.
 - A number we don't know is empty, never 0. A fetched number wins over a typed one. `Metric` belongs to the post, because a post published by hand has no `Publication`.
 - Meta gives each group of numbers by its own permission, so ask for them separately and save what we get. Buffer says 0 for "unknown" too.
+- Pages use the classes and colour variables of `static/app.css` (ink and white, violet only for what is active or measured), never their own colours: each one has a light and a dark value. The dark list is there twice, so change both.
+- `static/robot.js` is the robot of kriyolabs.com, dot for dot. Change it only together with the website. `<canvas data-robot="calendar">` starts as that shape; on Home (`data-guide`) it turns into the `data-shape` of the part under the mouse.
+- The stages of a post, on Home and in the filter of the post list, are `STAGES` in `posts.py`. A new `PostStatus` belongs in one of them, except skipped.
+- Every page works without JavaScript; `app.js` only adds extras. `/static/` is public, so nothing private goes there.
 - This repo is public. Never commit `.env`, tokens, client photos, client brand data or phone numbers.
 - Never publish a post without approval. Publishing must check that the latest `Approval` is approved.
 - Never change a `GeneratedAsset` version after asking for approval: make a new version.

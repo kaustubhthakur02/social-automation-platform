@@ -1,0 +1,55 @@
+{% extends "admin.html" %}
+{% import "ui.html" as ui %}
+{% block title %}{{ "Edit client" if business else "Add client" }}{% endblock %}
+{% macro box(name, label, hint="", placeholder="", rows=0, type="text", more="") %}<div class="field"><label for="{{ name }}">{{ label }}</label>
+{% if rows %}<textarea id="{{ name }}" name="{{ name }}" rows="{{ rows }}" maxlength="{{ max_text }}" placeholder="{{ placeholder }}"{{ described(name) }}>{{ form[name] or "" }}</textarea>
+{% else %}<input id="{{ name }}" name="{{ name }}" type="{{ type }}" value="{{ form[name] or '' }}" maxlength="{{ max_text }}" placeholder="{{ placeholder }}"{{ more|safe }}{{ described(name) }}>{% endif %}
+{% if hint %}<p class="hint">{{ hint }}</p>{% endif %}{% if errors[name] %}<p class="error" id="{{ name }}-error">{{ errors[name] }}</p>{% endif %}</div>{% endmacro %}
+{% macro described(name) %}{% if errors[name] %} aria-invalid="true" aria-describedby="{{ name }}-error"{% endif %}{% endmacro %}
+{% block content %}
+{{ ui.back("/clients", "Clients") }}
+<div class="top"><div class="who">{% if business %}{{ ui.logo(business) }}{% endif %}<div><h1>{{ business.name if business else "Add client" }}</h1>
+<p class="hint">Only the name and industry are required. You can add the rest later.{% if business %} Changes are used for new posts: what is already made stays the same.{% endif %}</p></div></div></div>
+{% if errors %}{{ ui.problem("Nothing was saved. Please fix the fields marked below.") }}{% endif %}
+<form method="post" class="parts">
+ <section><div><h2>The business</h2><p class="hint">What the client does. The AI may write only about these services.</p></div>
+ <div class="card pad">
+  {{ box("name", "Name", "As it should appear on the slides.", "Smile Dental Clinic", more=' required autocomplete="off"') }}
+  <fieldset><legend>Industry</legend><div class="pick two">{% for value, label in industries %}<label><input type="radio" name="industry" value="{{ value }}" required{% if form.industry == value %} checked{% endif %}>{{ label }}</label>{% endfor %}</div>
+  {% if errors.industry %}<p class="error">{{ errors.industry }}</p>{% endif %}</fieldset>
+  {{ box("services", "Services", "One on each line.", "Teeth whitening\nBraces\nRoot canal", rows=5) }}
+ </div></section>
+
+ <section><div><h2>Contact and facts</h2><p class="hint">The AI uses these exactly as you type them, and never makes up others. The phone number, or else the website, is printed on the slides.</p></div>
+ <div class="card pad">
+  <div class="pair">{{ box("phone", "Phone for customers", placeholder="098765 43210", type="tel") }}{{ box("email", "Email", placeholder="hello@example.com") }}</div>
+  {{ box("address", "Address", placeholder="Shop 4, Main Road, Hadapsar, Pune") }}
+  <div class="pair">{{ box("timings", "Opening hours", placeholder="Mon to Sat, 10 am to 8 pm") }}{{ box("website", "Website", placeholder="www.example.com") }}</div>
+  {{ box("other_facts", "Other facts", "One on each line, with a name in front.", "Parking: free, behind the building\nOffer: free check-up in January", rows=3) }}
+ </div></section>
+
+ <section><div><h2>How posts sound</h2><p class="hint">Leave something empty and the AI chooses. The client's comments improve it later.</p></div>
+ <div class="card pad">
+  <div class="pair">{{ box("tone", "Tone", placeholder="warm, friendly, simple") }}{{ box("language", "Language", more=' list="languages"') }}</div>
+  <datalist id="languages"><option>English</option><option>Hindi</option><option>Marathi</option></datalist>
+  {{ box("closing_line", "Closing line", "The last words of each post.", "Call us to book your visit") }}
+  {{ box("hashtags", "Hashtags", "They come first in every caption. A post has 5 in total, so 2 or 3 here is best.", "#SmileDental #Hadapsar") }}
+  {{ box("banned_claims", "Never say", "Words or phrases, one on each line. Unsafe claims for the industry are blocked already.", "cheapest\nbest in Pune", rows=3) }}
+ </div></section>
+
+ <section><div><h2>Posting and approval</h2><p class="hint">Who says yes, and when posts go out.</p></div>
+ <div class="card pad">
+  {{ box("approver_number", "Approver's WhatsApp number", "Opens WhatsApp with the approve link ready to send. Never shown in posts.", "+91 98765 43210", type="tel") }}
+  {{ box("posting_times", "Usual posting times", "Offered when you add a post. Separate them with commas.", "10:00, 18:30") }}
+ </div></section>
+
+ <section><div><h2>Less common</h2></div>
+ <div class="card pad">
+  <div class="pair">{{ box("timezone", "Timezone", more=' list="timezones" required') }}{{ box("monthly_ai_limit_usd", "AI limit per month (US$)", "Empty means no limit.", "5", more=' inputmode="decimal"') }}</div>
+  <datalist id="timezones">{% for zone in timezones %}<option>{{ zone }}</option>{% endfor %}</datalist>
+  {{ box("style_guide", "Style guide", placeholder="Short sentences. No emojis.", rows=3) }}
+  {{ box("extra_instructions", "Extra instructions for the AI", placeholder="Always mention that parking is free.", rows=3) }}
+ </div></section>
+ <div class="actions end"><a class="button" href="/clients">Cancel</a><button class="main">{{ "Save changes" if business else "Add client" }}</button></div>
+</form>
+{% endblock %}

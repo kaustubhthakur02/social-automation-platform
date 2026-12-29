@@ -1,24 +1,21 @@
 {% extends "admin.html" %}
+{% import "ui.html" as ui %}
 {% macro copy(id, label) %}<button type="button" data-copy="{{ id }}">{{ label }}</button>{% endmacro %}
 {% block title %}{{ post.topic }}{% endblock %}
 {% block content %}
-<style>
- .images{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0} .images img{width:150px;border-radius:8px;background:#eee;display:block}
- figure{margin:0;width:150px} figcaption{overflow-wrap:anywhere}
- .box{border:1px solid #ddd;border-radius:10px;padding:14px;margin:18px 0} .box p{margin:6px 0} .good{background:#dcfce7} .info{background:#eef2f7}
- .text{white-space:pre-wrap;overflow-wrap:anywhere} form.inline{display:inline}
- button:disabled{opacity:.6;cursor:default}
-</style>
-<div class="narrow">
-<h1>{{ post.topic }}</h1>
-<p class="hint">{{ post.business.name }} · {{ post.type.label if post.type else "No type" }} · {{ when.strftime("%a %-d %b %Y, %-I:%M %p") if when else "No date" }} · <span class="tag">{{ post.status.value|replace("_", " ")|capitalize }}</span></p>
-{% if post.notes %}<p class="text"><b>Notes:</b> {{ post.notes }}</p>{% endif %}
-{% if editable %}<p><a href="/posts/{{ post.id }}/edit">Edit details</a></p>{% endif %}
-{% if message %}<p class="error" role="alert">{{ message }}</p>{% endif %}
-{% if post.error %}<p class="error text" role="alert">{{ post.error }}</p>{% endif %}
+{% set stage = {"prepared": 1, "awaiting_approval": 1, "disapproved": 1, "approved": 2, "ready": 2, "publishing": 2, "publish_failed": 2, "published": 3, "tracked": 3}.get(post.status.value, 0) %}
+{{ ui.back("/posts?business_id=" ~ post.business_id, "Posts") }}
+<div class="top"><div><h1>{{ post.topic }}</h1>
+<p class="hint">{{ post.business.name }}, {{ post.type.label if post.type else "no type" }}, {{ when.strftime("%a %-d %b %Y, %-I:%M %p") if when else "no date" }}</p></div>
+<div class="actions">{{ ui.status(post) }}{% if editable %}<a class="button" href="/posts/{{ post.id }}/edit">Edit details</a>{% endif %}</div></div>
+{% if post.status.value != "skipped" %}<ol class="steps">{% for name in ("Make it", "Client approves", "Publish", "Numbers") %}<li class="{{ 'done' if loop.index0 < stage else 'now' if loop.index0 == stage }}"{% if loop.index0 == stage %} aria-current="step"{% endif %}>{{ name }}</li>{% endfor %}</ol>{% endif %}
+{{ ui.problem(message) }}{{ ui.problem(post.error) }}
+<div class="split">
+<div>
+{% if post.notes %}<div class="note text"><b>Notes:</b> {{ post.notes }}</div>{% endif %}
 
 {% for answer in answers %}
-<div class="box {{ 'good' if answer.decision.value == 'approved' else 'info' }}">
+<div class="note {{ 'good' if answer.decision.value == 'approved' }}">
  <b>Version {{ answer.round }}: {{ "approved" if answer.decision.value == "approved" else "not approved" }}</b>
  {% if answer.reason %}<p class="text">{{ answer.reason }}</p>{% endif %}
  {% if answer.changes and answer.changes.for_person %}<p><b>For you to do:</b> {{ answer.changes.for_person }}</p>{% endif %}
@@ -34,10 +31,10 @@
 {% endif %}
 
 {% if post.publications %}
-<h2>Publishing</h2>
+<h2 style="margin:24px 0 12px">Publishing</h2>
 {% for p in post.publications %}
 {% set status = p.status.value %}
-<div class="box {{ 'good' if status == 'published' else 'info' }}">
+<div class="note {{ 'good' if status == 'published' else 'bad' if status in ('unsure', 'failed') }}">
  {% set service = "Facebook" if p.provider and p.provider.value == "meta" else "Buffer" %}<b>{{ p.platform.label }}{% if p.account_name %} ({{ p.account_name }}){% endif %}: {{ {"pending": "waiting to be published", "sending": "being published", "processing": service ~ " is publishing it", "published": "published", "failed": "not published", "unsure": "not sure if it is online"}[status] }}</b>
  {% if p.link %}<p><a href="{{ p.link }}" target="_blank" rel="noopener noreferrer">Open the post</a></p>{% endif %}
  {% if p.error and status != "published" %}<p class="text">{{ p.error }}</p>{% endif %}
@@ -54,8 +51,8 @@
 {% endif %}
 
 {% if numbers %}
-<h2>Numbers</h2>
-<form method="post" action="/posts/{{ post.id }}/numbers">
+<section><h2>Numbers</h2>
+<form class="card pad" method="post" action="/posts/{{ post.id }}/numbers">
 <div class="scroll"><table>
  <tr><th></th>{% for f in number_fields %}<th>{{ f|capitalize }}</th>{% endfor %}</tr>
  {% for row in numbers %}<tr><th>{{ row.platform.label }}</th>
@@ -64,11 +61,11 @@
 <p class="hint">Totals since it was published. Fill in the boxes by looking at the post on Instagram and Facebook, and leave empty what you don't know. The numbers without a box are fetched every day.</p>
 {% for row in numbers if row.problem %}<p class="hint text">{{ row.platform.label }}, not fetched: {{ row.problem }}</p>{% endfor %}
 <button>Save numbers</button>
-</form>
+</form></section>
 {% endif %}
 
 {% if link %}
-<div class="box info">
+<div class="note next">
  <b>Waiting for the client's answer</b>
  {% if late %}<p class="error">The posting time has passed, so the client can't answer any more. Take it back, change the time and ask again.</p>{% endif %}
  <p><label for="link">Approve link</label></p>
@@ -83,7 +80,7 @@
  <p class="hint">Take it back to fix a mistake. This link then stops working.</p>
 </div>
 {% elif approved %}
-<div class="box info">
+<div class="note next">
  {% if post.business.accounts and not late %}<b>Published automatically at the posting time</b>
  <p>To {% for account in post.business.accounts %}{% if not loop.first %} and {% endif %}{{ account.platform.label }} ({{ account.name }}){% endfor %}. Don't also schedule it by hand, or it is posted twice.</p>
  {% elif not post.business.accounts %}<p><b>Next:</b> schedule it in Buffer with the {{ "Reel" if is_reel else "images" }} and captions below, or <a href="/clients/{{ post.business_id }}/accounts">connect the client's accounts</a> to publish automatically.</p>
@@ -107,9 +104,9 @@
 {% endif %}
 
 {% if changeable %}
-<h2>Photos from Drive</h2>
+<section><h2>Photos from Drive</h2><div class="card pad">
 {% if post.photos %}
-<div class="images">{% for photo in post.photos %}<figure><a href="{{ photo.file_url }}" target="_blank" rel="noopener"><img src="{{ photo.file_url }}" alt="" loading="lazy"></a><figcaption class="hint">{{ photo.name }}</figcaption></figure>{% endfor %}</div>
+<div class="strip">{% for photo in post.photos %}<figure><a href="{{ photo.file_url }}" target="_blank" rel="noopener"><img src="{{ photo.file_url }}" alt="" loading="lazy"></a><figcaption>{{ photo.name }}</figcaption></figure>{% endfor %}</div>
 {% endif %}
 {% if not post.business.drive_folder_id %}<p class="hint">{{ post.business.name }} has no Drive folder yet. <a href="/clients/{{ post.business_id }}/folder">Set it</a>, or upload photos by hand.</p>
 {% elif not post.drive_folder %}<p class="hint">Enter the photo folder's name under <a href="/posts/{{ post.id }}/edit">Edit details</a>, or upload photos by hand.</p>
@@ -119,26 +116,28 @@
  <p class="hint">Folder: {{ post.drive_folder }}.{% if not slides %} The {{ "scenes" if is_reel else "slides" }} use the photos in file name order, after the text is written.{% endif %}</p>
 </form>
 {% endif %}
+</div></section>
 {% endif %}
 
 {% if slides and changeable %}
-<h2>{{ "Scenes of the Reel" if is_reel else "Slide" if slides|length == 1 else "Slides" }}</h2>
-<form method="post" action="/posts/{{ post.id }}/slides" enctype="multipart/form-data" data-busy="{{ "Making the video, this can take a few minutes..." if is_reel else "Making, a few seconds..." }}">
+<section><h2>{{ "Scenes of the Reel" if is_reel else "Slide" if slides|length == 1 else "Slides" }}</h2>
+<form class="card pad" method="post" action="/posts/{{ post.id }}/slides" enctype="multipart/form-data" data-busy="{{ "Making the video, this can take a few minutes..." if is_reel else "Making, a few seconds..." }}">
  <div class="field">
   <label for="photos">{{ "Photo" if slides|length == 1 else "Photos for all scenes" if is_reel else "Photos for all slides" }}</label>
   <input id="photos" type="file" name="photos" accept="image/jpeg,image/png,image/webp"{% if slides|length > 1 %} multiple{% endif %}>
   <p class="hint">Any shape, up to {{ max_mb }} MB{% if slides|length > 1 %} each. Used in file name order, and again from the first if there are fewer than {{ slides|length }}{% endif %}. Without a photo, the background is the brand colour.</p>
-  {% if post.photos and slides|length > 1 %}<label><input type="checkbox" name="drive_all" value="1"> Use the Drive photos for all {{ "scenes" if is_reel else "slides" }}, in file name order</label>{% endif %}
+  {% if post.photos and slides|length > 1 %}<label class="check"><input type="checkbox" name="drive_all" value="1"> Use the Drive photos for all {{ "scenes" if is_reel else "slides" }}, in file name order</label>{% endif %}
  </div>
  {% for headline, body in slides %}
  {% set n = loop.index %}
- <div class="box">
-  <div class="field"><label for="headline-{{ n }}">{% if slides|length > 1 %}{{ n }}. {% endif %}Headline</label>
+ <div class="scene">
+  {% if slides|length > 1 %}<h3>{{ "Scene" if is_reel else "Slide" }} {{ n }}</h3>{% endif %}
+  <div class="field"><label for="headline-{{ n }}">Headline</label>
   <input id="headline-{{ n }}" name="headline" value="{{ headline }}" required></div>
   <div class="field"><label for="body-{{ n }}">Text</label>
   <textarea id="body-{{ n }}" name="body" rows="2">{{ body }}</textarea></div>
-  {% if photos[n] %}<div class="images"><img src="{{ photos[n] }}" alt="Photo of slide {{ n }}"></div>
-  <label><input type="checkbox" name="no_photo" value="{{ n }}"> Remove this photo</label>{% endif %}
+  {% if photos[n] %}<div class="strip"><img src="{{ photos[n] }}" alt="Photo of slide {{ n }}"></div>
+  <label class="check"><input type="checkbox" name="no_photo" value="{{ n }}"> Remove this photo</label>{% endif %}
   {% if post.photos %}<div class="field"><label for="drive-{{ n }}">Choose from the Drive photos</label>
   <select id="drive-{{ n }}" name="drive_photo"><option value="">{{ "Keep the photo above" if photos[n] else "None" }}</option>{% for photo in post.photos %}<option value="{{ photo.file_url }}">{{ photo.name }}</option>{% endfor %}</select></div>{% endif %}
   {% if slides|length > 1 %}<div><label for="photo-{{ n }}">{{ "Another photo" if photos[n] else "Photo" }} for this {{ "scene" if is_reel else "slide" }} only</label>
@@ -147,27 +146,20 @@
  {% endfor %}
  <button class="{{ '' if images else 'main' }}">{{ ("Make the Reel again" if images else "Make the Reel") if is_reel else ("Make again" if images else "Make the image") if slides|length == 1 else ("Make the slides again" if images else "Make slides") }}</button>
  <p class="hint">This saves the text and photos above, not the captions below. <a href="/clients/{{ post.business_id }}/look">Change the logo{{ ", colours or music" if is_reel else " or colours" }}</a></p>
-</form>
-{% else %}
+</form></section>
+{% elif slides %}
+<section><div class="card pad">
 {% for headline, body in slides %}
-{% if loop.first %}<h2>{{ "Text in the Reel" if is_reel else "Text on the image" if slides|length == 1 else "Text on the slides" }}</h2>
+{% if loop.first %}<h2 style="margin-bottom:16px">{{ "Text in the Reel" if is_reel else "Text on the image" if slides|length == 1 else "Text on the slides" }}</h2>
 {% endif %}
 <div class="field"><b>{% if slides|length > 1 %}{{ loop.index }}. {% endif %}{{ headline }}</b><br>{{ body }}</div>
 {% endfor %}
-{% endif %}
-
-{% if images and is_reel %}
-<h2>Reel</h2>
-<video src="{{ images[0] }}#t=0.1" controls playsinline preload="metadata" style="width:270px;max-width:100%;border-radius:10px;background:#000;display:block"></video>
-<p><a class="button" href="{{ images[0] }}" download="reel-{{ post.id }}.mp4">Download the Reel</a></p>
-{% elif images %}
-<h2>{{ "Image" if images|length == 1 else "Images" }}</h2>
-<div class="images">{% for url in images %}<a href="{{ url }}" target="_blank" rel="noopener"><img src="{{ url }}" alt="Image {{ loop.index }}"></a>{% endfor %}</div>
+</div></section>
 {% endif %}
 
 {% if changeable %}
-<h2>{{ "Captions" if is_reel else "Captions and finished images" }}</h2>
-<form method="post" action="/posts/{{ post.id }}/content" enctype="multipart/form-data" data-busy="Saving...">
+<section><h2>{{ "Captions" if is_reel else "Captions and finished images" }}</h2>
+<form class="card pad" method="post" action="/posts/{{ post.id }}/content" enctype="multipart/form-data" data-busy="Saving...">
  {% if not is_reel %}<div class="field">
   <label for="images">Upload {{ "a finished image" if max_images == 1 else "finished images" }} instead (optional)</label>
   <input id="images" type="file" name="images" accept="image/jpeg,image/png,image/webp"{% if max_images > 1 %} multiple{% endif %}>
@@ -183,9 +175,9 @@
   <p class="hint">Leave empty to use the Instagram caption.</p>
  </div>
  <button class="{{ '' if post.status.value == 'prepared' else 'main' }}">{{ "Save captions" if is_reel else "Save captions and images" }}</button>
-</form>
+</form></section>
 {% if post.status.value == "prepared" %}
-<div class="box info">
+<div class="note next" style="margin-top:20px">
  <b>Ready to ask for approval</b>
  <p class="hint">Save any changes first. You get a link to send to the client. They can say no {{ max_rounds }} times at most; this is version {{ answers|length + 1 }}.</p>
  {% if late %}<p class="error">The posting time has passed. Change it under "Edit details" first.</p>
@@ -194,22 +186,17 @@
 {% endif %}
 {% else %}
 {% for id, title in (("instagram", "Instagram caption"), ("facebook", "Facebook caption")) if captions[id] %}
-<h2>{{ title }}</h2>
-<p class="text" id="{{ id }}">{{ captions[id] }}</p>
-{{ copy(id, "Copy caption") }}
+<section><div class="top" style="margin-bottom:12px"><h2>{{ title }}</h2>{{ copy(id, "Copy caption") }}</div>
+<p class="caption card pad" id="{{ id }}">{{ captions[id] }}</p></section>
 {% endfor %}
 {% endif %}
-{% if cost %}<p class="hint">AI cost for this post so far: ${{ "%.4f"|format(cost) }}</p>{% endif %}
-<p><a href="/posts?business_id={{ post.business_id }}">Back to posts</a></p>
+{% if cost %}<p class="hint" style="margin-top:24px">AI cost for this post so far: ${{ "%.4f"|format(cost) }}</p>{% endif %}
 </div>
-<script>
- for (const form of document.querySelectorAll("form[data-busy]")) form.addEventListener("submit", () => {
-  const button = form.querySelector("button"); button.disabled = true; button.textContent = form.dataset.busy;
- });
- for (const button of document.querySelectorAll("[data-copy]")) button.addEventListener("click", async () => {
-  const source = document.getElementById(button.dataset.copy), label = button.textContent;
-  await navigator.clipboard.writeText(source.value ?? source.textContent);
-  button.textContent = "Copied"; setTimeout(() => button.textContent = label, 1500);
- });
-</script>
+<aside{% if images %} class="look"{% endif %}><div class="card phone"><header>{{ ui.logo(post.business) }}{{ post.business.name }}</header>
+{% if images and is_reel %}{{ ui.video(images[0]) }}{% elif images %}{{ ui.carousel(images) }}{% else %}<div class="empty"><canvas data-robot="reply" aria-hidden="true"></canvas><p>{{ "The Reel" if is_reel else "The post" }} appears here when it is made.</p></div>{% endif %}
+{% if images and captions.instagram %}<div class="body"><p class="caption">{{ captions.instagram|truncate(160) }}</p></div>{% endif %}</div>
+{% if images and is_reel %}<p style="margin-top:14px"><a class="button" href="{{ images[0] }}" download="reel-{{ post.id }}.mp4">Download the Reel</a></p>
+{% elif images %}<details class="more"><summary>{{ "Open the image" if images|length == 1 else "Open the images" }}</summary><div class="strip">{% for url in images %}<a href="{{ url }}" target="_blank" rel="noopener"><img src="{{ url }}" alt="Image {{ loop.index }}" loading="lazy"></a>{% endfor %}</div></details>{% endif %}
+</aside>
+</div>
 {% endblock %}

@@ -1,0 +1,45 @@
+{% extends "admin.html" %}
+{% import "ui.html" as ui %}
+{% from "numbers.html" import tiles %}
+{% block title %}Home{% endblock %}
+{% block content %}
+{% set shapes = {"make": "calendar", "check": "search", "client": "whatsapp", "approved": "happy", "published": "social"} %}
+<div class="hero">
+ <div class="say"><p>{{ now.strftime("%A, %-d %B") }}</p>
+ <h1>{% if not clients %}Let's add your first client.{% elif todo %}{{ todo|length }} {{ "post needs" if todo|length == 1 else "posts need" }} you.{% else %}Nothing needs you right now.{% endif %}</h1>
+ {% if clients %}<p class="lead">{% if next %}Next up is <a href="/posts/{{ next.post.id }}">{{ next.post.topic }}</a> for {{ next.post.business.name }}, {{ next.when.strftime("%a %-d %b at %-I:%M %p") }}.{% else %}No posts are planned yet. Add one, and the platform writes it and makes the images.{% endif %}</p>
+ {% else %}<p class="lead">Start with a name and an industry. Then the platform can write posts, make the images and ask for approval.</p>{% endif %}
+ <div class="actions">{% if clients %}<a class="button bright" href="/posts/new" data-shape="reply">{{ ui.icon("plus") }}Add post</a>{% endif %}<a class="button{{ ' bright' if not clients }}" href="/clients/new" data-shape="chatbot">{{ ui.icon("clients") }}Add client</a></div></div>
+ <canvas data-robot="face" data-guide aria-hidden="true"></canvas>
+ {% if clients %}<nav class="flow" aria-label="Posts by stage">{% for s in stages %}<a href="/posts?show={{ s.name }}" data-shape="{{ shapes[s.name] }}"{% if not s.count %} class="none"{% endif %}><b>{{ s.count }}</b><span>{{ s.label }}</span></a>{% endfor %}</nav>{% endif %}
+</div>
+{% if clients %}
+{% if todo %}
+<section><h2>Needs you</h2>
+<ul class="rows card">
+{% for row in todo[:shown] %}<li>
+ {% if row.thumb %}<img class="thumb" src="{{ row.thumb }}" alt="">{% else %}{{ ui.date_box(row.when) }}{% endif %}
+ <div><a class="title" href="/posts/{{ row.post.id }}">{{ row.post.topic }}</a><p class="why">{{ row.needed }}</p><p class="hint">{{ row.post.business.name }}{% if row.when %}, {{ row.when.strftime("%a %-d %b, %-I:%M %p") }}{% endif %}</p></div>
+ <div class="end">{{ ui.status(row.post) }}</div>
+</li>{% endfor %}
+</ul>
+{% if todo|length > shown %}<p style="margin-top:14px"><a href="/posts">See all {{ todo|length }}</a></p>{% endif %}</section>
+{% endif %}
+
+<section><h2>The next 7 days</h2>
+<div class="week card">{% for day, posts in week.items() %}<div class="{{ 'today ' if loop.first }}{{ 'free' if not posts }}">
+ <span class="hint">{{ "Today" if loop.first else day.strftime("%a") }}</span><b>{{ day.day }}</b>
+ {% for p in posts %}<a class="event {{ ui.statuses[p.post.status.value][1] }}" href="/posts/{{ p.post.id }}"><span>{{ p.when.strftime("%-I:%M %p") }}</span><b>{{ p.post.topic }}</b><span>{{ ui.statuses[p.post.status.value][0] }}</span></a>{% endfor %}
+</div>{% endfor %}</div></section>
+
+<section><h2>The last 30 days</h2>
+{{ tiles(published, reach, interactions) }}</section>
+
+<section><div class="heading"><h2>Clients</h2><a href="/clients">All details</a></div>
+<div class="clients few">{% for c in clients %}<div class="card pad client">
+ <div class="who">{{ ui.logo(c.business) }}<div><h3><a class="title" href="/clients/{{ c.business.id }}/results">{{ c.business.name }}</a></h3>
+ <p class="hint">{% if c.next %}{{ c.planned }} planned, next {{ c.next.strftime("%a %-d %b, %-I:%M %p") }}{% else %}No posts planned{% endif %}</p></div></div>
+ <div class="actions"><a class="button" href="/posts/new?business_id={{ c.business.id }}">{{ ui.icon("plus") }}Add post</a>{% if c.missing %}<a class="tag wait" href="/clients#client-{{ c.business.id }}">{{ c.missing|length }} to set up</a>{% endif %}</div>
+</div>{% endfor %}</div></section>
+{% endif %}
+{% endblock %}

@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import delete, func, select
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.approvals import (
     ApprovalError,
@@ -81,6 +81,14 @@ Field = Annotated[str, Form()]
 EDITABLE = CHANGEABLE | {PostStatus.INPUT_ERROR}
 MAX_LENGTH = {"topic": 300, "drive_folder": 300, "notes": 2000}
 LIST_LIMIT = 200
+# Where a post is on its way: the address of the list (/posts?show=check), the words, and the statuses
+STAGES = {
+    "make": ("To make", {PostStatus.PLANNED, PostStatus.SYNCED, PostStatus.INPUT_ERROR, PostStatus.PREPARING, PostStatus.PREPARE_FAILED}),
+    "check": ("To check", {PostStatus.PREPARED, PostStatus.DISAPPROVED}),
+    "client": ("With the client", {PostStatus.AWAITING_APPROVAL}),
+    "approved": ("Approved", {PostStatus.APPROVED, PostStatus.READY, PostStatus.PUBLISHING, PostStatus.PUBLISH_FAILED}),
+    "published": ("Published", {PostStatus.PUBLISHED, PostStatus.TRACKED}),
+}
 SHOW_SKIPPED = timedelta(days=3)  # in the "Needs you" list, counted from the posting time
 
 
@@ -194,23 +202,56 @@ def needed(post: Post) -> str | None:
     return None
 
 
-@router.get("")
-def list_posts(request: Request, db: Db, business_id: str = ""):
-    selected = parse_id(business_id)
+def thumb_of(post: Post) -> str | None:
+    """The first image of the newest version. A Reel has none."""
+    slides = [asset for asset in post.assets if asset.kind == AssetKind.SLIDE]
+    return min(slides, key=lambda asset: (-asset.version, asset.position)).file_url if slides else None
+
+
+def stages(db: Session, business_id: int | None = None) -> list[dict]:
+    """How many posts are at each stage. Skipped posts are at none."""
+    query = select(Post.status, func.count()).group_by(Post.status)
+    if business_id:
+        query = query.where(Post.business_id == business_id)
+    counts = dict(db.execute(query).tuples().all())
+    return [
+        {"name": name, "label": label, "count": sum(counts.get(status, 0) for status in statuses)}
+        for name, (label, statuses) in STAGES.items()
+    ]
+
+
+def post_rows(db: Session, business_id: int | None = None, stage: str = "") -> list[dict]:
+    """The latest posts first, with what a person has to do for each."""
     query = (
         select(Post)
-        .options(joinedload(Post.business))
+        .options(joinedload(Post.business), selectinload(Post.assets), selectinload(Post.approvals))
         .order_by(Post.scheduled_at.desc().nulls_first(), Post.id.desc())
         .limit(LIST_LIMIT)
     )
-    if selected:
-        query = query.where(Post.business_id == selected)
-    rows = [
-        {"post": post, "when": local_time(post), "editable": post.status in EDITABLE, "needed": needed(post)}
+    if business_id:
+        query = query.where(Post.business_id == business_id)
+    if stage in STAGES:
+        query = query.where(Post.status.in_(STAGES[stage][1]))
+    return [
+        {"post": post, "when": local_time(post), "editable": post.status in EDITABLE, "needed": needed(post), "thumb": thumb_of(post)}
         for post in db.scalars(query)
     ]
-    todo = [row for row in reversed(rows) if row["needed"]]  # the soonest first
-    context = {"rows": rows, "todo": todo, "businesses": all_businesses(db), "selected": selected, "limit": LIST_LIMIT}
+
+
+@router.get("")
+def list_posts(request: Request, db: Db, business_id: str = "", show: str = ""):
+    selected = parse_id(business_id)
+    show = show if show in STAGES else ""
+    rows = post_rows(db, selected, show)
+    context = {
+        "rows": rows,
+        "todo": [] if show else [row for row in reversed(rows) if row["needed"]],  # the soonest first
+        "businesses": all_businesses(db),
+        "selected": selected,
+        "limit": LIST_LIMIT,
+        "stages": stages(db, selected),
+        "show": show,
+    }
     return templates.TemplateResponse(request, "post_list.html", context)
 
 

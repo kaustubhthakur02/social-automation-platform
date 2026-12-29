@@ -1,51 +1,57 @@
 {% extends base %}
-{% from "numbers.html" import number, tile, bars, bar_style %}
+{% import "ui.html" as ui %}
+{% from "numbers.html" import number, bars %}
 {% block title %}Results{% endblock %}
 {% block content %}
-{{ bar_style() }}
-<style>.choose a{margin-right:12px} .choose b{margin-right:12px} h2{margin-top:32px}</style>
-<h1>{{ business.name ~ ": results" if admin else "Results" }}</h1>
-<p class="choose">Posts of the last {% for days, name in periods.items() %}{% if days == period %}<b>{{ name }}</b>{% else %}<a href="?days={{ days }}&by={{ measure }}">{{ name }}</a>{% endif %}{% endfor %}</p>
+{% if admin %}{{ ui.back("/clients", "Clients") }}{% endif %}
+<div class="top"><div class="who">{% if admin %}{{ ui.logo(business) }}{% endif %}<h1>{{ business.name ~ ": results" if admin else "Results" }}</h1></div>
+<div class="seg" role="group" aria-label="Posts of the last">{% for days, name in periods.items() %}{% if days == period %}<b aria-current="true">{{ name }}</b>{% else %}<a href="?days={{ days }}&by={{ measure }}">{{ name }}</a>{% endif %}{% endfor %}</div></div>
 {% if found %}
-<div class="tiles">{{ tile("Posts published", found|length) }}{{ tile("People reached", reach) }}{{ tile("Likes, comments, shares and saves", interactions) }}</div>
+{% set best = topics[0] %}
+<div class="hero slim"><div class="say">
+ {% if best[measure] %}<p>{{ "Best topic" if admin else "Your best topic" }}</p><h2>{{ best.name }}</h2>
+ <p class="lead">{% if measure == "reach" %}Reached {{ number(best.reach) }} people{% else %}Got {{ number(best.interactions) }} likes, comments, shares and saves{% endif %}{{ " per post, on average" if best.results|length > 1 }}.</p>
+ {% else %}<h2>{{ found|length }} {{ "post is" if found|length == 1 else "posts are" }} online</h2><p class="lead">The numbers appear here when we know them.</p>{% endif %}</div>
+ <canvas data-robot="social" aria-hidden="true"></canvas>
+ <dl class="flow">{% for label, value in (("Posts published", found|length), ("People reached", reach), ("Likes, comments, shares and saves", interactions)) %}<div><dt>{{ label }}</dt><dd>{{ number(value) }}</dd></div>{% endfor %}</dl>
+</div>
 
-<h2>Best topics</h2>
-<p class="choose">Best by {% for m, name in measures.items() %}{% if m == measure %}<b>{{ name|lower }}</b>{% else %}<a href="?days={{ period }}&by={{ m }}">{{ name|lower }}</a>{% endif %}{% endfor %}</p>
+<section><div class="top" style="margin-bottom:14px"><h2>Best topics</h2>
+<div class="seg" role="group" aria-label="Best by">{% for m, name in {"reach": "Reach", "interactions": "Likes and more"}.items() %}{% if m == measure %}<b aria-current="true">{{ name }}</b>{% else %}<a href="?days={{ period }}&by={{ m }}">{{ name }}</a>{% endif %}{% endfor %}</div></div>
 {{ bars("Topic", topics, measure, measures) }}
-<p class="hint">The average for one post, Instagram and Facebook together. Someone who saw a post on both counts twice. A dash means that we don't know the number.</p>
+<p class="hint" style="margin-top:12px">The average for one post, Instagram and Facebook together. Someone who saw a post on both counts twice. A dash means that we don't know the number.</p></section>
 
 {% if tables %}
-<h2>What works best</h2>
+<section><h2>What works best</h2>
 {% if found|length < 10 %}<p class="hint">There are only {{ found|length }} posts so far, so this can still change a lot.</p>{% endif %}
-{% for title, groups in tables %}{{ bars(title, groups, measure, measures) }}<br>{% endfor %}
+{% for title, groups in tables %}{{ bars(title, groups, measure, measures) }}{% endfor %}</section>
 {% endif %}
 
-<h2>Each post</h2>
-<div class="scroll"><table>
+<section><h2>Each post</h2>
+<div class="card scroll"><table>
 <tr><th>Date</th><th>Topic</th><th class="number">Reached</th><th class="number">Likes</th><th class="number">Comments</th><th class="number">Shares</th><th class="number">Saves</th></tr>
 {% for r in found %}<tr>
- <td>{{ r.when.strftime("%-d %b, %-I:%M %p") }}</td>
+ <td style="white-space:nowrap">{{ r.when.strftime("%-d %b") }}<br><span class="hint">{{ r.when.strftime("%-I:%M %p") }}</span></td>
  <td>{% if admin %}<a href="/posts/{{ r.post.id }}">{{ r.post.topic }}</a>{% else %}{{ r.post.topic }}{% endif %}<br>
- <span class="hint">{{ r.post.type.label }}{% for p in r.post.publications if p.link and p.status.value == "published" %}, <a href="{{ p.link }}" target="_blank" rel="noopener noreferrer">open on {{ p.platform.label }}</a>{% endfor %}</span>
- {% if admin and not r.platforms %}<br><a href="/posts/{{ r.post.id }}">No numbers yet: type them</a>{% endif %}</td>
+ <span class="hint">{{ r.post.type.label }}{% for p in r.post.publications if p.link and p.status.value == "published" %}, <a href="{{ p.link }}" target="_blank" rel="noopener noreferrer">open on {{ p.platform.label }}</a>{% endfor %}{% if admin and not r.platforms %}, <a href="/posts/{{ r.post.id }}">no numbers yet: type them</a>{% endif %}</span></td>
  {% for f in ("reach", "likes", "comments", "shares", "saves") %}{% set known = r.platforms.values()|map(attribute=f)|reject("none")|list %}<td class="number">{{ number(known|sum if known else none) }}</td>{% endfor %}
 </tr>{% endfor %}
-</table></div>
-{% else %}<p>No posts were published in this time.</p>{% endif %}
+</table></div></section>
+{% else %}<div class="card empty"><canvas data-robot="social" aria-hidden="true"></canvas><h2>No results yet</h2><p>No posts were published in this time.</p></div>{% endif %}
 
 {% if ideas %}
-<h2>Ideas for the next posts</h2>
-<ul>{% for idea in ideas %}<li><b>{{ idea.topic }}</b>. <span class="hint">{{ idea.why }}</span>{% if admin %} <a href="/posts/new?business_id={{ business.id }}&topic={{ idea.topic|urlencode }}">Plan it</a>{% endif %}</li>{% endfor %}</ul>
+<section><h2>Ideas for the next posts</h2>
+<ul class="rows card">{% for idea in ideas %}<li><span class="when">{{ ui.icon("lessons") }}</span><div><b>{{ idea.topic }}</b><p class="hint">{{ idea.why }}</p></div><div class="end">{% if admin %}<a class="button" href="/posts/new?business_id={{ business.id }}&topic={{ idea.topic|urlencode }}">Plan it</a>{% endif %}</div></li>{% endfor %}</ul></section>
 {% endif %}
 
-{% if months or lessons %}<h2>{{ "What we learned" if admin else "What we learned from your answers" }}</h2>{% endif %}
+{% if months or lessons %}<section><h2>{{ "What we learned" if admin else "What we learned from your answers" }}</h2>
 {% if months %}
-<div class="scroll"><table>
+<div class="card scroll"><table>
 <tr><th>Month</th><th class="number">Posts answered</th><th class="number">Approved at the first try</th><th class="number">Versions per post</th></tr>
 {% for m in months %}<tr><td>{{ m.name }}</td><td class="number">{{ m.posts }}</td><td class="number">{{ m.first_try }}%</td><td class="number">{{ "%.1f"|format(m.versions) }}</td></tr>{% endfor %}
 </table></div>
 {% endif %}
-{% if lessons %}<p>We follow {{ "these" if lessons|length > 1 else "this" }} in every new post:</p>
+{% if lessons %}<div class="card pad"><p><b>We follow {{ "these" if lessons|length > 1 else "this" }} in every new post</b></p>
 <ul>{% for lesson in lessons %}<li>{{ lesson.text }}</li>{% endfor %}</ul>
-{% if admin %}<p><a href="/clients/{{ business.id }}/lessons">Change the lessons</a></p>{% endif %}{% endif %}
+{% if admin %}<p><a href="/clients/{{ business.id }}/lessons">Change the lessons</a></p>{% endif %}</div>{% endif %}</section>{% endif %}
 {% endblock %}

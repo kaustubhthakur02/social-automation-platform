@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>Log in - KriyoLabs</title>
+{% include "head.html" %}
+</head>
+<body class="door">
+<div class="stage"><canvas data-robot="face" aria-hidden="true"></canvas></div>
+<form method="post" action="/login">
+ <span class="brand" style="padding:0"><img src="{{ static('icon.svg') }}" alt=""><span>KriyoLabs</span></span>
+ <h1>Log in</h1>
+ <p class="hint lead">See the planned posts, approve them and follow the results.</p>
+ {% if error %}<div class="note bad" role="alert">{{ error }}</div>{% endif %}
+ <div class="field"><label for="name">Username</label>
+ <input id="name" name="name" autocomplete="username" autocapitalize="none" maxlength="100" autofocus>
+ <p class="hint">KriyoLabs team: leave this empty.</p></div>
+ <div class="field"><label for="password">Password</label>
+ <input id="password" type="password" name="password" autocomplete="current-password" required></div>
+ <button class="main">Log in</button>
+</form>
+</body>
+</html>

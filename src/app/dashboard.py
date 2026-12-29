@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app import results
-from app.approvals import can_decide, local_time
+from app.approvals import can_decide, local_time, preview_of
 from app.businesses import CurrentBusiness
 from app.database import get_db
 from app.insights import total
@@ -30,6 +30,7 @@ Db = Annotated[Session, Depends(get_db)]
 PERIODS = {30: "30 days", 90: "3 months", 365: "1 year"}
 MEASURES = {"reach": "People reached", "interactions": "Likes, comments, shares and saves"}
 SHOWN_NEXT = 5
+SHOWN_LATEST = 4
 HOME = "Asia/Kolkata"  # only decides which day is "today" when all clients are shown
 # The pages can hold approve links
 HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex"}
@@ -60,6 +61,11 @@ def label_of(post: Post) -> str:
 def client_link(post: Post) -> str | None:
     """The page where the client approves this post, or sees what they answered."""
     return f"/approve/{post.approvals[-1].token}" if post.approvals else None
+
+
+def seen_image(post: Post) -> str | None:
+    """The first image of the version that we asked the client about, never of a newer draft. A Reel has none."""
+    return next(iter(preview_of(post, post.approvals[-1].round)["slides"]), None) if post.approvals else None
 
 
 def month_of(text: str, today: date) -> date:
@@ -94,6 +100,7 @@ def show_calendar(request: Request, db: Session, month: str, address: str, conte
     context |= {
         "weeks": [[(day, days.get(day, [])) for day in week] for week in weeks],
         "first": first,
+        "count": sum(len(posts) for day, posts in days.items() if (day.year, day.month) == (first.year, first.month)),
         "today": today,
         "previous": f"{address}month={first - timedelta(days=1):%Y-%m}",
         "next": f"{address}month={first + timedelta(days=31):%Y-%m}",
@@ -162,6 +169,10 @@ def my_overview(request: Request, business: Client, db: Db):
     )
     rows = [{"post": post, "when": local_time(post), "label": label_of(post), "link": client_link(post)} for post in db.scalars(query)]
     waiting = [row for row in rows if row["post"].approvals and can_decide(row["post"].approvals[-1])]
+    for row in waiting:
+        row["thumb"] = seen_image(row["post"])
+    coming = [row for row in rows if row not in waiting]
+    approved = sum(row["label"] in ("Approved", "Scheduled", "Published") for row in coming)
     found = results.results_of(db, business, timedelta(days=30))
     recent = results.results_of(db, business, timedelta(days=90))
     measure = results.best_measure(recent)
@@ -169,8 +180,12 @@ def my_overview(request: Request, business: Client, db: Db):
         "base": "client.html",
         "business": business,
         "waiting": waiting,
-        "next": [row for row in rows if row not in waiting][:SHOWN_NEXT],
+        "now": datetime.now(ZoneInfo(business.timezone)),
+        "next": coming[:SHOWN_NEXT],
+        "approved": approved,
+        "making": len(coming) - approved,
         "found": found,
+        "latest": [{"result": r, "thumb": seen_image(r.post)} for r in recent[:SHOWN_LATEST]],
         "reach": total(r.reach for r in found),
         "interactions": total(r.interactions for r in found),
         "best": [g for g in results.by_topic(recent, measure) if getattr(g, measure)][:3],

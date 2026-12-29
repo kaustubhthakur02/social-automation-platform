@@ -1,27 +1,33 @@
 {% extends "admin.html" %}
+{% import "ui.html" as ui %}
 {% block title %}{{ business.name }}: login{% endblock %}
 {% block content %}
-<div class="narrow">
-<h1>{{ business.name }}: login</h1>
-<p class="hint">With it, the client sees their own calendar, results and posts to approve. Nothing of other clients, and no notes, errors or costs.</p>
-{% if message %}<p class="error" role="alert">{{ message }}</p>{% endif %}
+{{ ui.client_top(business, "login") }}
+<div class="split">
+<div>
+{{ ui.problem(message) }}
 {% if password %}
-<div class="field"><label for="details">Send this to the client</label>
+<div class="card pad"><label for="details">Send this to the client</label>
 <textarea id="details" rows="4" readonly>{{ address }}
-Login name: {{ name }}
+Username: {{ name }}
 Password: {{ password }}</textarea>
-<p class="error"><b>Copy it now.</b> The password is not shown again.</p></div>
-<p><a class="button" href="/clients/{{ business.id }}/login">Done</a></p>
+<p class="error"><b>Copy it now.</b> The password is not shown again.</p>
+<div class="actions"><button type="button" class="main" data-copy="details">Copy</button><a class="button" href="/clients/{{ business.id }}/login">Done</a></div></div>
 {% else %}
-<form method="post">
- <div class="field"><label for="name">Login name</label>
+{% if business.login_name %}<div class="note good"><b>This client can log in</b> as {{ business.login_name }}.</div>{% endif %}
+<form method="post" class="card pad">
+ <div class="field"><label for="name">Username</label>
  <input id="name" name="name" value="{{ name }}" maxlength="100" autocapitalize="none" autocomplete="off" required>
  <p class="hint">For example their email address. The password is made for you.</p></div>
  <button class="main">{{ "Make a new password" if business.login_name else "Make the login" }}</button>
  {% if business.login_name %}<p class="hint">The old password then stops working.</p>{% endif %}
 </form>
-{% if business.login_name %}<form method="post" action="/clients/{{ business.id }}/login/remove"><p><button>Remove the login</button></p></form>{% endif %}
+{% if business.login_name %}<form method="post" action="/clients/{{ business.id }}/login/remove"><p style="margin-top:16px"><button class="quiet">Remove the login</button></p></form>{% endif %}
 {% endif %}
-<p><a href="/clients">Back to clients</a></p>
+</div>
+<aside class="card pad"><div class="empty tight"><canvas data-robot="chatbot" aria-hidden="true"></canvas></div>
+<h2>What the client sees</h2>
+<ul class="ticks"><li>Their posts to approve</li><li>Their calendar</li><li>Their results</li></ul>
+<p class="hint">Nothing of other clients, and no notes, errors or costs.</p></aside>
 </div>
 {% endblock %}

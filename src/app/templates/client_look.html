@@ -1,37 +1,32 @@
 {% extends "admin.html" %}
+{% import "ui.html" as ui %}
 {% block title %}{{ business.name }}: logo, colours and music{% endblock %}
 {% block content %}
-<style>
- .look{display:flex;flex-wrap:wrap;gap:32px} .look form{flex:1 1 320px} .sample{width:320px;max-width:100%;border-radius:10px;display:block}
- .logo{max-width:160px;max-height:110px;padding:10px;border-radius:8px;background:#cbd5e1;display:block;margin:6px 0}
- .field input[type=color]{width:72px;height:40px;padding:3px;display:block}
-</style>
-<h1>{{ business.name }}: logo, colours and music</h1>
+{{ ui.client_top(business, "logo, colours and music") }}
 <p class="hint">Used on every new slide and Reel. What is already made doesn't change: open the post and make it again.</p>
-{% if message %}<p class="error" role="alert">{{ message }}</p>{% endif %}
-<div class="look">
-<form method="post" enctype="multipart/form-data">
+{{ ui.problem(message) }}
+<div class="split">
+<form class="card pad" method="post" enctype="multipart/form-data">
  <div class="field">
   <label for="logo">Logo</label>
-  {% if logo %}<img class="logo" src="{{ logo }}" alt="Logo now">
-  <label style="font-weight:400"><input type="checkbox" name="remove_logo" value="1"> Remove it</label>{% endif %}
+  {% if logo %}<img src="{{ logo }}" alt="Logo now" style="display:block;max-width:180px;max-height:120px;padding:12px;border-radius:12px;background:#cbd5e1;margin:8px 0">
+  <label class="check"><input type="checkbox" name="remove_logo" value="1"> Remove it</label>{% endif %}
   <input id="logo" type="file" name="logo" accept="image/png,image/jpeg,image/webp">
   <p class="hint">A PNG with a transparent background looks best. Without a logo, slides show the client's name.</p>
  </div>
  {% for name, label, value in colours %}
- <div class="field"><label for="{{ name }}">{{ label }}</label><input id="{{ name }}" type="color" name="{{ name }}" value="{{ value }}"></div>
+ <div class="field" style="display:flex;gap:14px;align-items:center;margin-bottom:14px"><input id="{{ name }}" type="color" name="{{ name }}" value="{{ value }}"><label for="{{ name }}">{{ label }}</label></div>
  {% endfor %}
  <p class="hint">If the text can't be read on the dark colour, slides use white or black text instead.</p>
  <div class="field">
   <label for="music">Music for Reels (optional)</label>
-  {% if music %}<audio controls preload="none" src="{{ music }}" style="display:block;margin:6px 0"></audio>
-  <label style="font-weight:400"><input type="checkbox" name="remove_music" value="1"> Remove it</label>{% endif %}
+  {% if music %}<audio controls preload="none" src="{{ music }}" style="display:block;width:100%;margin:8px 0"></audio>
+  <label class="check"><input type="checkbox" name="remove_music" value="1"> Remove it</label>{% endif %}
   <input id="music" type="file" name="music" accept="audio/mpeg,audio/mp4,audio/x-m4a,audio/wav,.mp3,.m4a,.wav">
   <p class="hint">MP3, M4A or WAV, up to {{ max_mb }} MB. The first minute is used. Use only music that a business may use: Instagram mutes or removes Reels with other music. Without music, Reels are silent.</p>
  </div>
  <button class="main">Save</button>
 </form>
-<div><b>Sample slide</b><img class="sample" src="/clients/{{ business.id }}/sample.jpg?v={{ changed }}" alt="Sample slide in this client's colours"></div>
+<aside class="look"><div class="card phone"><header>Sample slide</header><img style="display:block;width:100%" src="/clients/{{ business.id }}/sample.jpg?v={{ changed }}" alt="Sample slide in this client's colours"></div></aside>
 </div>
-<p><a href="/clients">Back to clients</a></p>
 {% endblock %}

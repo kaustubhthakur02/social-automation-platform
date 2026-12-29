@@ -9,10 +9,12 @@ from app.auth import MAX_FAILURES
 from app.main import app
 from app.models import (
     Approval,
+    AssetKind,
     BrandProfile,
     Business,
     Decision,
     FeedbackRule,
+    GeneratedAsset,
     LessonCategory,
     Metric,
     Platform,
@@ -88,7 +90,7 @@ def test_a_client_only_gets_their_own_pages(me, business, db, post):
         assert me.get(path).status_code == 200
     for route in app.routes:
         path = getattr(route, "path", "")
-        if path.startswith(("/my", "/login", "/logout", "/health", "/webhook", "/approve", "/media")) or not path:
+        if path.startswith(("/my", "/login", "/logout", "/health", "/webhook", "/approve", "/media", "/static")) or not path:
             continue
         for name in ("business_id", "post_id"):
             path = path.replace(f"{{{name}}}", "1")
@@ -159,6 +161,43 @@ def test_overview(me, business, db, post):
     page = me.get("/my")
     assert f"/approve/{post.approvals[0].token}" in page.text and "Waiting for your approval (1)" in page.text
     assert page.headers["referrer-policy"] == "no-referrer" and page.headers["cache-control"] == "no-store"
+
+
+def add_slide(db, post, version, url):
+    db.add(GeneratedAsset(post_id=post.id, kind=AssetKind.SLIDE, version=version, file_url=url))
+    db.commit()
+
+
+def test_overview_never_shows_a_newer_draft(me, business, db, post):
+    done = add_post(db, business, "Whitening done", days_ago=3, reach=1234)
+    for one in (post, done):
+        db.add(Approval(post=one))
+        add_slide(db, one, 1, f"/media/seen-{one.id}.jpg")
+        add_slide(db, one, 2, f"/media/draft-{one.id}.jpg")
+    page = me.get("/my").text
+    assert page.count("/media/seen-") == 2 and "/media/draft-" not in page
+    assert "1 post waits for your answer." in page and "Whitening done" in page and "1,234" in page
+
+
+def test_overview_without_posts(me):
+    page = me.get("/my").text
+    assert "Your first posts are on their way." in page and "Nothing is planned yet." in page
+
+
+def test_the_approve_page_leads_back_only_for_that_client(me, db, post):
+    db.add(Approval(post=post))
+    db.commit()
+    link = f"/approve/{post.approvals[0].token}"
+    assert 'href="/my"' in me.get(link).text
+    me.post("/logout")
+    assert 'href="/my"' not in me.get(link).text
+
+
+def test_it_is_called_username(client, business):
+    pages = client.get("/login").text + client.get(f"/clients/{business.id}/login").text
+    assert pages.count(">Username</label>") == 2 and "login name" not in pages.lower()
+    wrong = client.post("/login", data={"name": "nobody", "password": "wrong"})
+    assert "Wrong username or password." in wrong.text
 
 
 def test_calendar_uses_the_clients_clock(client, db, business):

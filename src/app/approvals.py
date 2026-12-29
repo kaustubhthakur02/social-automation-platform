@@ -177,6 +177,7 @@ def show(request: Request, approval: Approval | None, status_code: int = 200, **
             "post": post,
             "when": when and when.strftime("%A, %-d %B %Y at %-I:%M %p"),
             "can_decide": can_decide(approval),
+            "mine": request.session.get("client") == post.business_id,  # they came from their own pages
             "last_round": approval.round == MAX_ROUNDS,
             **preview_of(post, approval.round),
         }

@@ -15,7 +15,6 @@ from fastapi import (
     UploadFile,
 )
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.businesses import CurrentBusiness
@@ -44,12 +43,6 @@ COLOURS = {
     "text": "Text colour",
     "accent": "Highlight colour: the line, the dots and the contact label",
 }
-
-
-@router.get("")
-def list_clients(request: Request, db: Db):
-    businesses = db.scalars(select(Business).order_by(Business.name, Business.id)).all()
-    return templates.TemplateResponse(request, "client_list.html", {"businesses": businesses})
 
 
 def show(request: Request, business: Business, message: str = "", status_code: int = 200):

@@ -1,26 +1,47 @@
 {% extends base %}
-{% from "numbers.html" import tile, bars, bar_style %}
+{% import "ui.html" as ui %}
+{% from "numbers.html" import number, tiles, bars %}
 {% block title %}Overview{% endblock %}
 {% block content %}
-{{ bar_style() }}
-<style>.ask{border:1px solid #ddd;border-radius:10px;padding:14px;margin:12px 0;display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center} h2{margin-top:32px}</style>
-<h1>Overview</h1>
+<div class="hero">
+ <div class="say"><p>{{ now.strftime("%A, %-d %B") }}</p>
+ <h1>{% if waiting %}{{ waiting|length }} {{ "post waits" if waiting|length == 1 else "posts wait" }} for your answer.{% elif next or found %}You're all caught up.{% else %}Your first posts are on their way.{% endif %}</h1>
+ <p class="lead">{% if waiting %}A post is published only if you approve it. The first is planned for {{ waiting[0].when.strftime("%A %-d %B, %-I:%M %p") }}.{% elif next %}Next up is {{ next[0].post.topic }}, {{ next[0].when.strftime("%A %-d %B, %-I:%M %p") }}.{% else %}We tell you here when there is something to approve.{% endif %}</p>
+ <div class="actions">{% if waiting %}<a class="button bright" href="{{ waiting[0].link }}" data-shape="whatsapp">Look at {{ "it" if waiting|length == 1 else "the first" }}</a>{% endif %}<a class="button" href="/my/calendar" data-shape="calendar">{{ ui.icon("calendar") }}Open the calendar</a></div></div>
+ <canvas data-robot="face" data-guide aria-hidden="true"></canvas>
+ <nav class="flow" aria-label="Your posts">{% for label, value, url, shape in (
+  ("Being prepared", making, "/my/calendar", "reply"), ("Waiting for you", waiting|length, "#waiting" if waiting else "/my/calendar", "whatsapp"),
+  ("Approved", approved, "/my/calendar", "happy"), ("Published in 30 days", found|length, "/my/results?days=30", "social"),
+ ) %}<a href="{{ url }}" data-shape="{{ shape }}"{% if not value %} class="none"{% endif %}><b>{{ value }}</b><span>{{ label }}</span></a>{% endfor %}</nav>
+</div>
+
+{% macro picture(url) %}{% if url %}<img src="{{ url }}" alt="" loading="lazy">{% else %}<span class="blank">{{ ui.icon("reel") }}</span>{% endif %}{% endmacro %}
 {% if waiting %}
-<h2>Waiting for your approval ({{ waiting|length }})</h2>
-{% for row in waiting %}<div class="ask"><div><b>{{ row.post.topic }}</b><br><span class="hint">Planned for {{ row.when.strftime("%A %-d %B, %-I:%M %p") }}. It is published only if you approve it.</span></div><a class="button main" href="{{ row.link }}">Look at it</a></div>{% endfor %}
+<section id="waiting"><h2>Waiting for your approval ({{ waiting|length }})</h2>
+<div class="asks">{% for row in waiting %}<article class="card ask">{{ picture(row.thumb) }}
+ <div><p class="hint">{{ row.when.strftime("%A %-d %B, %-I:%M %p") }}</p><h3>{{ row.post.topic }}</h3><p class="hint">{{ row.post.type.label }}</p>
+ <a class="button main" href="{{ row.link }}">Look and answer</a></div></article>{% endfor %}</div></section>
 {% endif %}
-<h2>The last 30 days</h2>
-<div class="tiles">{{ tile("Posts published", found|length) }}{{ tile("People reached", reach) }}{{ tile("Likes, comments, shares and saves", interactions) }}</div>
-{% if best %}
-<h2>Your best topics</h2>
-{{ bars("Topic", best, measure, measures) }}
-<p class="hint">The average for one post, in the last 3 months. <a href="/my/results">All results</a></p>
-{% endif %}
-<h2>Coming next</h2>
+
+<section><div class="heading"><h2>Coming next</h2>{% if next %}<a href="/my/calendar">Open the calendar</a>{% endif %}</div>
 {% if next %}
-<div class="scroll"><table>
-{% for row in next %}<tr><td>{{ row.when.strftime("%a %-d %b, %-I:%M %p") }}</td><td>{{ row.post.topic }}</td><td><span class="tag">{{ row.label }}</span></td></tr>{% endfor %}
-</table></div>
-<p><a href="/my/calendar">Open the calendar</a></p>
-{% else %}<p>Nothing else is planned yet.</p>{% endif %}
+<ul class="rows card">
+{% for row in next %}<li>{{ ui.date_box(row.when) }}<div><b>{{ row.post.topic }}</b><p class="hint">{{ row.when.strftime("%A, %-I:%M %p") }}</p></div><div class="end">{{ ui.client_status(row.label) }}</div></li>{% endfor %}
+</ul>
+{% else %}<div class="card pad"><p class="hint">{{ "Nothing else is planned yet." if waiting else "Nothing is planned yet." }}</p></div>{% endif %}</section>
+
+{% if latest %}
+<section><div class="heading"><h2>Your latest posts</h2><a href="/my/results">All results</a></div>
+<div class="gallery">{% for item in latest %}{% set r = item.result %}<article class="card">{{ picture(item.thumb) }}
+ <div><h3>{{ r.post.topic }}</h3><p class="hint">{{ r.when.strftime("%-d %B") }}{% for p in r.post.publications if p.link and p.status.value == "published" %}, <a href="{{ p.link }}" target="_blank" rel="noopener noreferrer">{{ p.platform.label }}</a>{% endfor %}</p>
+ <p class="count">{% if r.reach is not none %}<b>{{ number(r.reach) }}</b> people reached{% elif r.interactions is not none %}<b>{{ number(r.interactions) }}</b> likes and more{% else %}<span class="hint">No numbers yet</span>{% endif %}</p></div></article>{% endfor %}</div></section>
+{% endif %}
+
+<section><h2>The last 30 days</h2>
+{{ tiles(found|length, reach, interactions) }}</section>
+{% if best %}
+<section><h2>Your best topics</h2>
+{{ bars("Topic", best, measure, measures) }}
+<p class="hint" style="margin-top:12px">The average for one post, in the last 3 months.</p></section>
+{% endif %}
 {% endblock %}

@@ -23,40 +23,20 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.database import get_db
 from app.models import Business
+from app.templating import templates
 
 # /webhook is called by Meta, which can't log in: it has its own token and signature checks
 PUBLIC_PATHS = {"/login", "/health", "/webhook"}
 # /approve/<token> is opened by approvers: the token in the link is the check
 # /media/<name> is opened by approvers and Meta: the long random name is the check
-PUBLIC_PREFIXES = ("/approve/", "/media/")
+# /static/ is only the look of the pages: CSS, fonts and the icon
+PUBLIC_PREFIXES = ("/approve/", "/media/", "/static/")
 CLIENT_HOME = "/my"
 MIN_PASSWORD_LENGTH = 12
 MAX_FAILURES = 5
 FAILURE_WINDOW = 15 * 60  # seconds
 
 router = APIRouter(include_in_schema=False)
-
-PAGE = """<!doctype html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Log in - KriyoLabs</title>
-<style>
- body{{font-family:system-ui,sans-serif;max-width:340px;margin:80px auto;padding:0 16px;color:#222}}
- input{{width:100%;box-sizing:border-box;padding:10px;margin:6px 0 14px;font:inherit}}
- button{{width:100%;padding:12px;border:0;border-radius:8px;font:inherit;cursor:pointer;background:#16a34a;color:#fff}}
- .hint{{color:#595959;font-size:.9rem}}
- .bad{{padding:12px;border-radius:8px;margin-bottom:16px;background:#fee2e2}}
-</style></head><body>
-<h1>KriyoLabs</h1>
-{message}
-<form method="post" action="/login">
- <label for="name">Login name</label>
- <input id="name" name="name" autocomplete="username" autocapitalize="none" maxlength="100" autofocus>
- <label for="password">Password</label>
- <input id="password" type="password" name="password" autocomplete="current-password" required>
- <button type="submit">Log in</button>
- <p class="hint">KriyoLabs team: leave the login name empty.</p>
-</form></body></html>"""
-
 
 def _scrypt(password: str, salt: bytes) -> bytes:
     return hashlib.scrypt(password.encode(), salt=salt, n=2**15, r=8, p=1, maxmem=2**26)
@@ -123,14 +103,13 @@ async def require_login(request: Request, call_next):
     return JSONResponse({"detail": "Not logged in"}, status_code=401)
 
 
-def login_page(error: str = "", status_code: int = 200) -> HTMLResponse:
-    message = f'<div class="bad">{error}</div>' if error else ""
-    return HTMLResponse(PAGE.format(message=message), status_code=status_code)
+def login_page(request: Request, error: str = "", status_code: int = 200) -> HTMLResponse:
+    return templates.TemplateResponse(request, "login.html", {"error": error}, status_code=status_code)
 
 
 @router.get("/login")
-def show_login():
-    return login_page()
+def show_login(request: Request):
+    return login_page(request)
 
 
 def fingerprint(stored: str) -> str:
@@ -144,10 +123,10 @@ NOBODY = hash_password(secrets.token_urlsafe(32))  # checked when a name doesn't
 def log_in_client(request: Request, db: Session, name: str, password: str):
     address = request.client.host if request.client else ""
     if not limiter.allow(address):
-        return login_page("Too many wrong passwords. Try again in 15 minutes.", 429)
+        return login_page(request, "Too many wrong passwords. Try again in 15 minutes.", 429)
     business = db.scalar(select(Business).where(Business.login_name == name, Business.login_hash.is_not(None)))
     if not password_ok(password, business.login_hash if business else NOBODY) or business is None:
-        return login_page("Wrong login name or password.", 401)
+        return login_page(request, "Wrong username or password.", 401)
     limiter.forgive(address)
     request.session.clear()
     request.session["client"] = business.id
@@ -165,12 +144,12 @@ def log_in(
     if name.strip():
         return log_in_client(request, db, name.strip().lower(), password)
     if not settings.admin_password_hash:
-        return login_page("No password is set. Run: uv run python -m app.auth, then restart the app.", 503)
+        return login_page(request, "No password is set. Run: uv run python -m app.auth, then restart the app.", 503)
     address = request.client.host if request.client else ""
     if not limiter.allow(address):
-        return login_page("Too many wrong passwords. Try again in 15 minutes.", 429)
+        return login_page(request, "Too many wrong passwords. Try again in 15 minutes.", 429)
     if not password_ok(password, settings.admin_password_hash):
-        return login_page("Wrong password.", 401)
+        return login_page(request, "Wrong password.", 401)
     limiter.reset(address)
     request.session.clear()
     request.session["admin"] = True

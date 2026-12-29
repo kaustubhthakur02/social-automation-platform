@@ -1,48 +1,50 @@
 {% extends "admin.html" %}
+{% import "ui.html" as ui %}
 {% block title %}Posts{% endblock %}
+{% macro picture(row) %}{% if row.thumb %}<img class="thumb" src="{{ row.thumb }}" alt="" loading="lazy">{% else %}<span class="thumb">{{ ui.icon(row.post.type.value if row.post.type else "single") }}</span>{% endif %}{% endmacro %}
 {% block content %}
 <div class="top">
  <h1>Posts</h1>
- <a class="button main" href="/posts/new{% if selected %}?business_id={{ selected }}{% endif %}">Add post</a>
+ <div class="actions">
+  <form method="get" class="filter">
+   {% if show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}
+   <label for="client" class="sr">Client</label>
+   <select id="client" name="business_id" onchange="this.form.submit()">
+    <option value="">All clients</option>
+    {% for b in businesses %}<option value="{{ b.id }}"{% if b.id == selected %} selected{% endif %}>{{ b.name }}</option>{% endfor %}
+   </select>
+   <noscript><button>Show</button></noscript>
+  </form>
+  <a class="button main" href="/posts/new{% if selected %}?business_id={{ selected }}{% endif %}">{{ ui.icon("plus") }}Add post</a>
+ </div>
 </div>
-<form method="get" class="narrow field">
- <label for="client">Client</label>
- <select id="client" name="business_id" onchange="this.form.submit()">
-  <option value="">All clients</option>
-  {% for b in businesses %}<option value="{{ b.id }}"{% if b.id == selected %} selected{% endif %}>{{ b.name }}</option>{% endfor %}
- </select>
- <noscript><button>Show</button></noscript>
-</form>
 {% if todo %}
-<h2>Needs you ({{ todo|length }})</h2>
-<div class="scroll"><table>
- <tbody>
- {% for row in todo %}<tr>
-  <td>{{ row.when.strftime("%a %-d %b, %-I:%M %p") if row.when else "No date" }}</td>
-  <td>{{ row.post.business.name }}</td>
-  <td><a href="/posts/{{ row.post.id }}">{{ row.post.topic }}</a></td>
-  <td style="white-space:pre-wrap">{{ row.needed }}</td>
- </tr>{% endfor %}
- </tbody>
-</table></div>
-<h2>All posts</h2>
+<section style="margin-top:0"><h2>Needs you ({{ todo|length }})</h2>
+<ul class="rows card">
+{% for row in todo %}<li>
+ {{ ui.date_box(row.when) }}
+ <div><a class="title" href="/posts/{{ row.post.id }}">{{ row.post.topic }}</a><p class="why">{{ row.needed }}</p><p class="hint">{{ row.post.business.name }}{% if row.when %}, {{ row.when.strftime("%a %-d %b, %-I:%M %p") }}{% endif %}</p></div>
+ <div class="end">{{ ui.status(row.post) }}</div>
+</li>{% endfor %}
+</ul></section>
 {% endif %}
-{% if rows %}
-<div class="scroll"><table>
- <thead><tr><th>Date</th><th>Client</th><th>Topic</th><th>Type</th><th>Status</th><th></th></tr></thead>
- <tbody>
- {% for row in rows %}<tr>
-  <td>{{ row.when.strftime("%a %-d %b %Y, %-I:%M %p") if row.when else "No date" }}</td>
-  <td>{{ row.post.business.name }}</td>
-  <td><a href="/posts/{{ row.post.id }}">{{ row.post.topic }}</a>{% if row.post.urgent %} <span class="tag">Urgent</span>{% endif %}</td>
-  <td>{{ row.post.type.label if row.post.type else "" }}</td>
-  <td><span class="tag">{{ row.post.status.value|replace("_", " ")|capitalize }}</span>{% if row.post.error %}<p class="error">{{ row.post.error }}</p>{% endif %}</td>
-  <td>{% if row.editable %}<a href="/posts/{{ row.post.id }}/edit">Edit</a>{% endif %}</td>
- </tr>{% endfor %}
- </tbody>
-</table></div>
-{% if rows|length == limit %}<p class="hint">Showing the latest {{ limit }} posts.</p>{% endif %}
+{% if rows or show %}
+<section{% if not todo %} style="margin-top:0"{% endif %}>
+<div class="heading"><h2>{% if show %}{% for s in stages if s.name == show %}{{ s.label }}{% endfor %}{% else %}All posts{% endif %}</h2>
+{% set client = "&business_id=" ~ selected if selected else "" %}
+<nav class="seg" aria-label="Which posts">{% if show %}<a href="/posts{{ "?business_id=" ~ selected if selected }}">All</a>{% else %}<b aria-current="true">All</b>{% endif %}{% for s in stages %}{% if s.name == show %}<b aria-current="true">{{ s.label }} <i>{{ s.count }}</i></b>{% else %}<a href="/posts?show={{ s.name }}{{ client }}">{{ s.label }} <i>{{ s.count }}</i></a>{% endif %}{% endfor %}</nav></div>
+{% if not rows %}<div class="card empty"><canvas data-robot="search" aria-hidden="true"></canvas><h3>No posts here now</h3></div>{% endif %}
+{% if rows %}<ul class="rows card">
+{% for row in rows %}<li>
+ {{ picture(row) }}
+ <div><a class="title" href="/posts/{{ row.post.id }}">{{ row.post.topic }}</a>{% if row.post.urgent %} <span class="tag bad">Urgent</span>{% endif %}
+ <p class="hint">{{ row.when.strftime("%a %-d %b %Y, %-I:%M %p") if row.when else "No date" }}</p>
+ <p class="hint">{{ row.post.business.name }}{% if row.post.type %}, {{ row.post.type.label }}{% endif %}</p></div>
+ <div class="end">{% if row.editable %}<a href="/posts/{{ row.post.id }}/edit" aria-label="Edit {{ row.post.topic }}">Edit</a>{% endif %}{{ ui.status(row.post) }}</div>
+</li>{% endfor %}
+</ul>{% endif %}
+{% if rows|length == limit %}<p class="hint">Showing the latest {{ limit }} posts.</p>{% endif %}</section>
 {% else %}
-<p>No posts yet.</p>
+<div class="card empty"><canvas data-robot="message" aria-hidden="true"></canvas><h2>No posts yet</h2><p>Add a post, and the platform writes it, makes the images and asks the client.</p><a class="button main" href="/posts/new">Add the first post</a></div>
 {% endif %}
 {% endblock %}

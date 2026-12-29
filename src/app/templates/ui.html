@@ -1,0 +1,45 @@
+{# Shared pieces. Icon shapes are from Lucide (ISC licence, https://lucide.dev/license) #}
+{% set shapes = {
+ "posts": '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="m3 16 5-5 5 5 3-3 5 5"/><circle cx="15.5" cy="8.5" r="1.5"/>',
+ "calendar": '<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/>',
+ "clients": '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6.3"/>',
+ "send": '<path d="M22 2 11 13M22 2l-7 20-4-9-9-4Z"/>',
+ "home": '<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/>',
+ "results": '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+ "theme": '<circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18Z" fill="currentColor"/>',
+ "out": '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+ "back": '<path d="m15 18-6-6 6-6"/>',
+ "plus": '<path d="M12 5v14M5 12h14"/>',
+ "single": '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="m4 16 4-4 4 4 3-3 5 5"/>',
+ "carousel": '<rect x="2" y="4" width="13" height="16" rx="3"/><path d="M18.5 6v12M22 8v8"/>',
+ "reel": '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="m10 9 5 3-5 3Z"/>',
+ "look": '<circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="9.5" r="1"/><circle cx="14" cy="7.5" r="1"/><circle cx="8.5" cy="14.5" r="1"/>',
+ "folder": '<path d="M3 19V6a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z"/>',
+ "lessons": '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.4.4.6.8.6 1.2h6c0-.4.2-.8.6-1.2A6 6 0 0 0 12 3Z"/>',
+ "link": '<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>',
+ "edit": '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+ "key": '<circle cx="8" cy="15" r="5"/><path d="m11.5 11.5 9-9M17 6l3 3"/>',
+} %}
+{% macro icon(name) %}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">{{ shapes[name]|safe }}</svg>{% endmacro %}
+
+{% macro logo(business, small=false) %}{% set look = avatar_of(business) %}<span class="avatar{{ ' small' if small }}" style="background:{{ look.background }};color:{{ look.ink }}" aria-hidden="true">{% if look.logo %}<img src="{{ look.logo }}" alt="">{% else %}{{ business.name[:1]|upper }}{% endif %}</span>{% endmacro %}
+
+{# Our words and a colour for each status. The colour never says it alone #}
+{% set statuses = {
+ "planned": ("Planned", ""), "synced": ("Planned", ""), "input_error": ("Needs fixing", "bad"), "preparing": ("Being made", "next"),
+ "prepare_failed": ("Could not be made", "bad"), "prepared": ("Ready to check", "next"), "awaiting_approval": ("With the client", "wait"),
+ "disapproved": ("Changes wanted", "wait"), "approved": ("Approved", "good"), "ready": ("Approved", "good"), "publishing": ("Being published", "good"),
+ "publish_failed": ("Problem publishing", "bad"), "published": ("Published", "good"), "tracked": ("Published", "good"), "skipped": ("Skipped", ""),
+} %}
+{% macro status(post) %}<span class="tag {{ statuses[post.status.value][1] }}">{{ statuses[post.status.value][0] }}</span>{% endmacro %}
+{% set client_tones = {"Published": "good", "Scheduled": "good", "Approved": "good", "Waiting for approval": "wait", "Being changed": "next"} %}
+{% macro client_status(label) %}<span class="tag {{ client_tones.get(label, '') }}">{{ label }}</span>{% endmacro %}
+
+{% macro back(url, label) %}<a class="back" href="{{ url }}">{{ icon("back") }}{{ label }}</a>{% endmacro %}
+{% macro problem(message) %}{% if message %}<div class="note bad text" role="alert">{{ message }}</div>{% endif %}{% endmacro %}
+{% macro client_top(business, title, hint="") %}{{ back("/clients", "Clients") }}
+<div class="top"><div class="who">{{ logo(business) }}<div><h1>{{ business.name }}: {{ title }}</h1></div></div></div>
+{% if hint %}<p class="hint">{{ hint }}</p>{% endif %}{% endmacro %}
+{% macro date_box(when) %}<span class="when">{% if when %}<span>{{ when.strftime("%b") }}</span><b>{{ when.day }}</b><span>{{ when.strftime("%a") }}</span>{% else %}<b>?</b>{% endif %}</span>{% endmacro %}
+{% macro carousel(urls) %}<div class="carousel"><div class="slides" tabindex="0" aria-label="Slides">{% for url in urls %}<img src="{{ url }}" alt="Slide {{ loop.index }} of {{ urls|length }}"{% if not loop.first %} loading="lazy"{% endif %}>{% endfor %}</div></div>{% endmacro %}
+{% macro video(url) %}<video src="{{ url }}#t=0.1" controls playsinline preload="metadata"></video>{% endmacro %}

@@ -1,33 +1,32 @@
 {% extends "admin.html" %}
+{% import "ui.html" as ui %}
 {% block title %}{{ business.name }}: lessons{% endblock %}
 {% macro row(lesson) %}
-<form method="post" action="/clients/{{ business.id }}/lessons/{{ lesson.id }}" class="box">
+<form method="post" action="/clients/{{ business.id }}/lessons/{{ lesson.id }}" class="card pad" style="margin-bottom:14px">
  {% if lesson.measure %}<label for="lesson-{{ lesson.id }}">{{ lesson.measure.label }}: most words</label>
  <input id="lesson-{{ lesson.id }}" type="number" name="max_words" value="{{ lesson.max_words }}" min="1" required>
  {% else %}<textarea name="text" rows="2" maxlength="{{ max_text }}" aria-label="Lesson" required>{{ lesson.text }}</textarea>{% endif %}
  {% if lesson.approval %}<p class="hint">From <a href="/posts/{{ lesson.approval.post_id }}">{{ lesson.approval.post.topic }}</a>: "{{ lesson.approval.reason }}"</p>{% endif %}
- <button>Save</button> <button name="delete" value="1" formnovalidate>Delete</button>
+ <div class="actions" style="margin-top:12px"><button>Save</button><button class="quiet" name="delete" value="1" formnovalidate>Delete</button></div>
 </form>
 {% endmacro %}
 {% block content %}
-<style>.box{border:1px solid #ddd;border-radius:10px;padding:14px;margin:14px 0}</style>
 <div class="narrow">
-<h1>{{ business.name }}: lessons</h1>
+{{ ui.client_top(business, "lessons") }}
 <p class="hint">What this client's answers taught us. New lessons are added by themselves after a client's comment. They are never used for another client. The client can read them in their own login.</p>
-{% if message %}<p class="error" role="alert">{{ message }}</p>{% endif %}
-<h2>The AI follows these in every new post</h2>
+{{ ui.problem(message) }}
+<section><h2>The AI follows these in every new post</h2>
 {% for lesson in for_ai %}{{ row(lesson) }}{% else %}<p>None yet.</p>{% endfor %}
 {% if for_ai|length > max_lessons %}<p class="hint">Only the newest {{ max_lessons }} are used. Delete the ones that don't matter any more.</p>{% endif %}
-<form method="post">
+<form method="post" class="card pad">
  <div class="field"><label for="text">Add a lesson</label>
  <textarea id="text" name="text" rows="2" maxlength="{{ max_text }}" placeholder="Say &quot;gentle&quot; instead of &quot;easy&quot;" required>{{ typed }}</textarea></div>
  <button class="main">Add</button>
-</form>
+</form></section>
 {% if for_people %}
-<h2>For you: photos and design</h2>
+<section><h2>For you: photos and design</h2>
 <p class="hint">The AI writes only text, so keep these in mind when you choose photos and colours.</p>
-{% for lesson in for_people %}{{ row(lesson) }}{% endfor %}
+{% for lesson in for_people %}{{ row(lesson) }}{% endfor %}</section>
 {% endif %}
-<p><a href="/clients">Back to clients</a></p>
 </div>
 {% endblock %}

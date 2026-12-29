@@ -70,7 +70,7 @@ def make_login(request: Request, business: CurrentBusiness, db: Db, name: Annota
         db.commit()
     except IntegrityError:
         db.rollback()
-        return show(request, business, "Nothing was saved. Another client already has this login name.", 422, name=name)
+        return show(request, business, "Nothing was saved. Another client already has this username.", 422, name=name)
     return show(request, business, password=password)
 
 

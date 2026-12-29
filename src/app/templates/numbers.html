@@ -1,10 +1,11 @@
 {% macro number(value) %}{% if value is none %}<span title="Not known">–</span>{% else %}{{ "{:,}".format(value) }}{% endif %}{% endmacro %}
-{% macro tile(label, value) %}<div class="tile"><span class="hint">{{ label }}</span><b>{{ number(value) }}</b></div>{% endmacro %}
+{% macro tile(label, value) %}<div class="card tile"><span>{{ label }}</span><b>{{ number(value) }}</b></div>{% endmacro %}
+{% macro tiles(posts, reach, interactions) %}<div class="tiles">{{ tile("Posts published", posts) }}{{ tile("People reached", reach) }}{{ tile("Likes, comments, shares and saves", interactions) }}</div>{% endmacro %}
 {# A bar in the table itself. measure is the number that the bars show #}
 {% macro bars(title, groups, measure, measures) %}
 {% set top = groups|map(attribute=measure)|reject("none")|max|default(0, true) %}
-<div class="scroll"><table class="bars">
-<tr><th>{{ title }}</th><th style="width:38%">{{ measures[measure] }}</th>{% for m in measures if m != measure %}<th class="number">{{ measures[m] }}</th>{% endfor %}<th class="number">Posts</th></tr>
+<div class="card scroll"><table>
+<tr><th>{{ title }}</th><th style="width:42%">{{ measures[measure] }}</th>{% for m in measures if m != measure %}<th class="number"><span class="short">{{ measures[m] }}</span><span class="long">{{ "Likes and more" if m == "interactions" else "Reached" }}</span></th>{% endfor %}<th class="number">Posts</th></tr>
 {% for g in groups %}<tr>
  <td>{{ g.name }}{% if g.is_new %} <span class="tag" title="Less than a week old">Still counting</span>{% endif %}</td>
  <td><div class="bar"><i style="width:calc((100% - 70px) * {{ (g[measure] / top)|round(3) if top and g[measure] else 0 }})"></i><span>{{ number(g[measure]) }}</span></div></td>
@@ -13,8 +14,3 @@
 </tr>{% endfor %}
 </table></div>
 {% endmacro %}
-{% macro bar_style() %}<style>
- .bar{display:flex;align-items:center;gap:8px;border-left:1px solid #aaa;min-width:150px} .bar i{display:block;flex:none;height:16px;background:#257de0;border-radius:0 4px 4px 0} .bar span{white-space:nowrap}
- .bars th.number{white-space:normal}
- .bars tr:hover td{background:#f7f7f7}
-</style>{% endmacro %}

@@ -1,3 +1,5 @@
+import re
+
 import pytest
 
 from app import auth
@@ -20,6 +22,15 @@ def test_every_route_is_locked_unless_public(anonymous):
     assert checked >= 7
     for path in ("/docs", "/redoc", "/openapi.json", "/does-not-exist", "/login/", "//docs"):
         assert anonymous.get(path).status_code == 401, f"{path} is open"
+
+
+def test_the_look_is_public_but_nothing_else_in_the_folder_above(anonymous):
+    page = anonymous.get("/login").text
+    for address in re.findall(r'"(/static/[^"]+)"', page):
+        assert anonymous.get(address).status_code == 200, address
+    assert page.count("/static/") >= 4
+    for path in ("/static/", "/static/../config.py", "/static/%2e%2e/config.py", "/static/..%2fconfig.py"):
+        assert anonymous.get(path).status_code in (401, 404), path
 
 
 def test_health_is_public(anonymous):

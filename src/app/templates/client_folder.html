@@ -1,13 +1,14 @@
 {% extends "admin.html" %}
+{% import "ui.html" as ui %}
 {% block title %}{{ business.name }}: photo folder{% endblock %}
 {% block content %}
 <div class="narrow">
-<h1>{{ business.name }}: photo folder</h1>
+{{ ui.client_top(business, "photo folder") }}
 <p class="hint">This client's folder in the KriyoLabs Google Drive. Inside it, make one folder per topic and put that post's photos there.</p>
-{% if message %}<p class="error" role="alert">{{ message }}</p>{% endif %}
-{% if email %}<p>The folder, or the one it is in, must be shared as <b>Viewer</b> with:<br><b>{{ email }}</b></p>
-{% else %}<p class="error">Google Drive isn't connected yet. DEPLOY.md, "Google Drive", has the steps.</p>{% endif %}
-<form method="post">
+{{ ui.problem(message) }}
+{% if email %}<p class="note">The folder, or the one it is in, must be shared as <b>Viewer</b> with:<br><b>{{ email }}</b></p>
+{% else %}<p class="note bad">Google Drive isn't connected yet. DEPLOY.md, "Google Drive", has the steps.</p>{% endif %}
+<form method="post" class="card pad">
  <div class="field">
   <label for="link">Link to the folder</label>
   <input id="link" name="link" value="{{ link }}" placeholder="https://drive.google.com/drive/folders/...">
@@ -16,10 +17,9 @@
  <button class="main">Save</button>
 </form>
 {% if name %}
-<h2>Connected: {{ name }}</h2>
+<section><h2>Connected: {{ name }}</h2>
 {% if folders %}<p>Topic folders:</p><ul>{% for folder in folders %}<li>{{ folder }}</li>{% endfor %}</ul>
-{% else %}<p>It has no topic folders yet.</p>{% endif %}
+{% else %}<p>It has no topic folders yet.</p>{% endif %}</section>
 {% endif %}
-<p><a href="/clients">Back to clients</a></p>
 </div>
 {% endblock %}

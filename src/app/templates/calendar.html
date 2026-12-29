@@ -1,37 +1,31 @@
 {% extends base %}
+{% import "ui.html" as ui %}
 {% block title %}Calendar{% endblock %}
+{% macro inside(p) %}<span>{{ p.when.strftime("%-I:%M %p") }}{% if admin and not selected %}, {{ p.post.business.name }}{% endif %}</span><b>{{ p.post.topic }}</b><span>{{ p.label }}</span>{% endmacro %}
 {% block content %}
-<style>
- .month{table-layout:fixed;min-width:760px} .month td{height:84px;padding:6px;border:1px solid #e5e7eb;overflow-wrap:anywhere} .month th{border:0}
- .other{background:#f7f7f7} .today .day{background:#222;color:#fff;border-radius:6px;padding:0 6px}
- .day{color:#595959;font-size:.9rem} .post{margin-top:6px;font-size:.9rem;line-height:1.3} .post .tag{font-size:.8rem;white-space:normal}
- .long{display:none}
- @media (max-width:760px){
-  .month,.month tbody,.month tr,.month td{display:block;min-width:0} .month thead,.month .empty{display:none}
-  .month td{height:auto;border:0;border-bottom:1px solid #e5e7eb;padding:10px 0} .post{font-size:1rem} .short{display:none} .long{display:inline}
- }
-</style>
 <div class="top">
- <h1>{{ first.strftime("%B %Y") }}</h1>
- <div><a class="button" href="{{ previous }}">Previous</a> <a class="button" href="{{ next }}">Next</a></div>
+ <div><h1>{{ first.strftime("%B %Y") }}</h1><p class="hint">{{ count or "No" }} {{ "post" if count == 1 else "posts" }} this month</p></div>
+ <div class="actions">
+ {% if admin %}
+ <form method="get" class="filter">
+  <input type="hidden" name="month" value="{{ first.strftime('%Y-%m') }}">
+  <label for="client" class="sr">Client</label>
+  <select id="client" name="business_id" onchange="this.form.submit()">
+   <option value="">All clients</option>
+   {% for b in businesses %}<option value="{{ b.id }}"{% if b.id == selected %} selected{% endif %}>{{ b.name }}</option>{% endfor %}
+  </select>
+  <noscript><button>Show</button></noscript>
+ </form>
+ {% endif %}
+ <a class="button" href="{{ previous }}">Previous</a><a class="button" href="{{ next }}">Next</a></div>
 </div>
-{% if admin %}
-<form method="get" class="narrow field">
- <input type="hidden" name="month" value="{{ first.strftime('%Y-%m') }}">
- <label for="client">Client</label>
- <select id="client" name="business_id" onchange="this.form.submit()">
-  <option value="">All clients</option>
-  {% for b in businesses %}<option value="{{ b.id }}"{% if b.id == selected %} selected{% endif %}>{{ b.name }}</option>{% endfor %}
- </select>
- <noscript><button>Show</button></noscript>
-</form>
-{% endif %}
-<div class="scroll"><table class="month">
+{% if not count %}<div class="card empty quiet-month"><canvas data-robot="calendar" aria-hidden="true"></canvas><p>Nothing is planned in {{ first.strftime("%B") }}.</p></div>{% endif %}
+<div class="card scroll"><table class="month">
 <thead><tr>{% for name in ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun") %}<th>{{ name }}</th>{% endfor %}</tr></thead>
 <tbody>
 {% for week in weeks %}<tr>{% for day, posts in week %}
-<td class="{{ 'other ' if day.month != first.month }}{{ 'today ' if day == today }}{{ 'empty' if not posts }}"><span class="day"><span class="short">{{ day.day }}</span><span class="long">{{ day.strftime("%A %-d %B") }}</span></span>
-{% for p in posts %}<div class="post">{{ p.when.strftime("%-I:%M %p") }}{% if admin and not selected %}, {{ p.post.business.name }}{% endif %}<br>{% if p.link %}<a href="{{ p.link }}">{{ p.post.topic }}</a>{% else %}{{ p.post.topic }}{% endif %}<br><span class="tag">{{ p.label }}</span></div>{% endfor %}
+<td class="{{ 'other ' if day.month != first.month }}{{ 'today ' if day == today }}{{ 'empty-day' if not posts }}"><span class="day"><span class="short">{{ day.day }}</span><span class="long">{{ day.strftime("%A %-d %B") }}</span></span>
+{% for p in posts %}{% set tone = ui.client_tones.get(p.label, "") %}{% if p.link %}<a class="event {{ tone }}" href="{{ p.link }}">{{ inside(p) }}</a>{% else %}<span class="event {{ tone }}">{{ inside(p) }}</span>{% endif %}{% endfor %}
 </td>{% endfor %}</tr>
 {% endfor %}
 </tbody></table></div>

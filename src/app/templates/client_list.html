@@ -1,14 +1,26 @@
 {% extends "admin.html" %}
+{% import "ui.html" as ui %}
 {% block title %}Clients{% endblock %}
 {% block content %}
-<style>.links a{display:inline-block;margin:0 14px 6px 0}</style>
-<h1>Clients</h1>
-<p class="hint">Add a client with <b>POST /businesses</b> on the <a href="/docs">API page</a>.</p>
-{% if businesses %}
-<div class="scroll"><table>
-<tr><th>Client</th><th>Industry</th><th></th></tr>
-{% for b in businesses %}<tr><td>{{ b.name }}</td><td>{{ b.industry }}</td><td class="links"><a href="/calendar?business_id={{ b.id }}">Calendar</a> <a href="/clients/{{ b.id }}/results">Results</a> <a href="/clients/{{ b.id }}/login">{{ "Client login" if b.login_name else "Make a client login" }}</a> <a href="/clients/{{ b.id }}/look">Logo, colours and music</a> <a href="/clients/{{ b.id }}/folder">{{ "Photo folder" if b.drive_folder_id else "Set the photo folder" }}</a> <a href="/clients/{{ b.id }}/lessons">Lessons</a> <a href="/clients/{{ b.id }}/accounts">{{ "Instagram and Facebook" if b.accounts else "Connect Instagram and Facebook" }}</a></td></tr>
-{% endfor %}
-</table></div>
-{% else %}<p>There are no clients yet.</p>{% endif %}
+<div class="top"><h1>Clients</h1><a class="button main" href="/clients/new">{{ ui.icon("plus") }}Add client</a></div>
+{% if rows %}
+<div class="clients">
+{% for b, missing in rows %}<div class="card pad" id="client-{{ b.id }}">
+ <div class="who" style="display:flex;gap:14px;align-items:center">{{ ui.logo(b) }}<div><h2>{{ b.name }}</h2><span class="hint">{{ b.industry|capitalize }}</span></div></div>
+ {% if missing %}<div class="todo"><p class="hint">Still to set up</p>{% for step in missing %}<a class="tag wait" href="{{ step.link }}">{{ step.label }}</a>{% endfor %}</div>{% endif %}
+ <div class="links">
+ {% for path, name, label in (
+  ("/calendar?business_id=" ~ b.id, "calendar", "Calendar"),
+  ("/clients/" ~ b.id ~ "/results", "results", "Results"),
+  ("/clients/" ~ b.id ~ "/edit", "edit", "Details"),
+  ("/clients/" ~ b.id ~ "/look", "look", "Logo, colours and music"),
+  ("/clients/" ~ b.id ~ "/folder", "folder", "Photo folder" if b.drive_folder_id else "Set the photo folder"),
+  ("/clients/" ~ b.id ~ "/lessons", "lessons", "Lessons"),
+  ("/clients/" ~ b.id ~ "/accounts", "link", "Instagram and Facebook" if b.accounts else "Connect Instagram and Facebook"),
+  ("/clients/" ~ b.id ~ "/login", "key", "Client login" if b.login_name else "Make a client login"),
+ ) %}<a href="{{ path }}">{{ ui.icon(name) }}{{ label }}</a>{% endfor %}
+ </div>
+</div>{% endfor %}
+</div>
+{% else %}<div class="card empty"><canvas data-robot="chatbot" aria-hidden="true"></canvas><h2>There are no clients yet</h2><p>Start with a name and an industry. Everything else can come later.</p><a class="button main" href="/clients/new">Add the first client</a></div>{% endif %}
 {% endblock %}

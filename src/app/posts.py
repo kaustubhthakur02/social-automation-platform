@@ -56,6 +56,16 @@ from app.models import (
     UsageRecord,
 )
 from app.photos import get_photos
+from app.publishing import (
+    BY_HAND,
+    PublishingError,
+    can_resume,
+    mark_online,
+    mark_posted,
+    resume,
+    stop,
+    try_again,
+)
 from app.templating import templates
 
 router = APIRouter(prefix="/posts", include_in_schema=False, default_response_class=HTMLResponse)
@@ -172,7 +182,7 @@ def needed(post: Post) -> str | None:
             return "The client said no, and the posting time has passed. Change it."
         case PostStatus.PLANNED | PostStatus.SYNCED | PostStatus.DISAPPROVED | PostStatus.APPROVED:
             return post.error
-        case PostStatus.READY if not late:
+        case PostStatus.READY if not late and not post.business.accounts:
             return "Approved. Schedule it in Buffer."
         case PostStatus.SKIPPED if post.scheduled_at and post.scheduled_at > datetime.now(UTC) - SHOW_SKIPPED:
             return f"Skipped. {post.error or ''}"
@@ -297,12 +307,14 @@ def show_post(
         "max_rounds": MAX_ROUNDS,
         "lessons": lessons_from(db, post),
         "remaking": bool(no and not post.error and (is_remake_due(post) or (no.changes is None and not late and can_write(post)))),
+        "approved": post.status in BY_HAND,
+        "stopped": can_resume(post),
         "no_answer": post.status == PostStatus.SKIPPED and last is not None and last.decision is None,
         "whatsapp": whatsapp_link(asking) if asking else None,
         "remind": bool(asking and reminder_due(asking)),
         "reminded": bool(asking and asking.reminded_at),
         "link": approval_link(asking) if asking else None,
-        "link_is_local": any(host in settings.public_url for host in ("127.0.0.1", "localhost")),
+        "link_is_local": settings.is_local,
         "cost": db.scalar(select(func.sum(UsageRecord.cost_usd)).where(UsageRecord.post_id == post.id)),
     } | (typed or {})
     headers = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}  # the page can show an approve link
@@ -447,3 +459,38 @@ def remind(post_id: int, request: Request, db: Db):
     link = whatsapp_link(approval, reminder=True)
     db.commit()
     return RedirectResponse(link, status_code=303, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+
+
+def publishing_action(request: Request, db: Session, post_id: int, action, *details):
+    try:
+        action(db, post_id, *details)
+    except PublishingError as error:
+        db.rollback()
+        return show_post(request, db, post_id, str(error), 409)
+    return back_to(post_id)
+
+
+@router.post("/{post_id}/posted")
+def post_was_posted_by_hand(post_id: int, request: Request, db: Db):
+    return publishing_action(request, db, post_id, mark_posted)
+
+
+@router.post("/{post_id}/stop")
+def stop_post(post_id: int, request: Request, db: Db):
+    return publishing_action(request, db, post_id, stop)
+
+
+@router.post("/{post_id}/resume")
+def resume_post(post_id: int, request: Request, db: Db):
+    return publishing_action(request, db, post_id, resume)
+
+
+@router.post("/{post_id}/publications/{publication_id}/try-again")
+def publish_again(post_id: int, publication_id: int, request: Request, db: Db):
+    """The worker publishes, not this page, so two clicks can't post twice."""
+    return publishing_action(request, db, post_id, try_again, publication_id)
+
+
+@router.post("/{post_id}/publications/{publication_id}/online")
+def publication_is_online(post_id: int, publication_id: int, request: Request, db: Db, link: Field = ""):
+    return publishing_action(request, db, post_id, mark_online, publication_id, link)

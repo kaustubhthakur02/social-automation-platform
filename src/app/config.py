@@ -5,7 +5,7 @@ from sqlalchemy import URL
 
 
 class Settings(BaseSettings):
-    # extra="ignore" skips the other keys in .env, such as the Meta tokens
+    # extra="ignore" skips the other keys in .env, such as the WhatsApp tokens
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     postgres_user: str
@@ -26,8 +26,20 @@ class Settings(BaseSettings):
 
     google_key: str = ""  # reads Google Drive; written by: uv run python -m app.drive key.json
 
+    # Publishing: Buffer for clients, our own Meta app for the accounts it may use
+    buffer_api_key: str = ""
+    ig_access_token: str = ""
+    ig_user_id: str = ""
+    fb_page_access_token: str = ""
+    fb_page_id: str = ""
+
     openai_api_key: str = ""
     openai_model: str = "gpt-6.1-terra"  # must have a price in ai.py
+
+    @property
+    def is_local(self) -> bool:
+        """On the laptop, where clients and Meta can't open our links."""
+        return any(host in self.public_url for host in ("127.0.0.1", "localhost"))
 
     @property
     def database_url(self) -> URL:

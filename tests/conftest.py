@@ -1,5 +1,9 @@
-"""API tests use a separate <POSTGRES_DB>_test database, so your real rows are never touched."""
+"""API tests use a separate <POSTGRES_DB>_test database, so your real rows are never touched.
 
+To run parts of the tests at the same time, give each part its own database: TEST_DB=2 uv run pytest tests/test_jobs.py
+"""
+
+import os
 from datetime import UTC, datetime
 
 import pytest
@@ -17,7 +21,7 @@ from app.schemas import BrandProfileCreate
 
 @pytest.fixture(scope="session")
 def test_engine():
-    name = f"{settings.postgres_db}_test"
+    name = f"{settings.postgres_db}_test{os.environ.get('TEST_DB', '')}"
     with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as admin:
         if not admin.scalar(text("select 1 from pg_database where datname = :name"), {"name": name}):
             admin.execute(text(f'create database "{name}"'))
@@ -48,6 +52,13 @@ def no_real_ai(monkeypatch):
     """Tests never spend money, even when .env has a key."""
     monkeypatch.setattr(settings, "openai_api_key", "")
     monkeypatch.setattr(settings, "google_key", "")  # and never open your real Drive
+
+
+@pytest.fixture(autouse=True)
+def no_real_publishing(monkeypatch):
+    """Tests never post anything, even when .env has the keys."""
+    for name in ("buffer_api_key", "ig_access_token", "ig_user_id", "fb_page_access_token", "fb_page_id"):
+        monkeypatch.setattr(settings, name, "")
 
 
 @pytest.fixture(autouse=True)

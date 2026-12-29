@@ -5,9 +5,11 @@ import hmac
 import logging
 import os
 
+from dotenv import load_dotenv
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
 
+load_dotenv()
 log = logging.getLogger("whatsapp.webhook")
 router = APIRouter()
 

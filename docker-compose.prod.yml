@@ -79,6 +79,7 @@ services:
     environment:
       POSTGRES_HOST: db
       REDIS_URL: redis://redis:6379/0
+      PUBLIC_URL: https://social.kriyolabs.com # Instagram downloads the images from here
     volumes:
       - media:/app/media # the photos and slides it makes
     depends_on:

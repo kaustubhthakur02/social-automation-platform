@@ -9,7 +9,7 @@ Run only one: a second --beat would start every job twice.
 from celery import Celery
 from celery.schedules import crontab
 
-from app import jobs
+from app import jobs, publishing
 from app.config import settings
 from app.database import SessionLocal
 
@@ -37,10 +37,10 @@ app.conf.update(
             "schedule": crontab(minute="3-59/10"),
             "options": {"expires": 9 * MINUTE},
         },
-        "finalize-approved": {
-            "task": "finalize_approved",
-            "schedule": crontab(minute="*/10"),
-            "options": {"expires": 9 * MINUTE},
+        "publish-due": {
+            "task": "publish_due",
+            "schedule": crontab(minute="*/5"),
+            "options": {"expires": 4 * MINUTE},
         },
     },
 )
@@ -82,7 +82,8 @@ def remake_post(post_id: int) -> None:
         jobs.remake_post(db, post_id)
 
 
-@app.task(name="finalize_approved")
-def finalize_approved() -> None:
+@app.task(name="publish_due")
+def publish_due() -> None:
     with SessionLocal() as db:
-        jobs.finalize_approved(db)
+        jobs.finalize_approved(db)  # first, for a post approved just before its posting time
+        publishing.publish_due(db)

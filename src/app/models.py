@@ -91,6 +91,31 @@ class Measure(StrEnum):
         )
 
 
+class Platform(StrEnum):
+    INSTAGRAM = "instagram"
+    FACEBOOK = "facebook"
+
+    @property
+    def label(self) -> str:
+        return self.value.capitalize()
+
+
+class Provider(StrEnum):
+    """What we publish through."""
+
+    META = "meta"  # our own Meta app
+    BUFFER = "buffer"
+
+
+class PublicationStatus(StrEnum):
+    PENDING = "pending"  # goes out at try_at
+    SENDING = "sending"  # saved before the call, so a crash can't lead to posting twice
+    PROCESSING = "processing"  # Buffer has it, and is putting it online
+    PUBLISHED = "published"
+    FAILED = "failed"  # not online; a person decides
+    UNSURE = "unsure"  # may be online: only a person may try again
+
+
 class Quality(StrEnum):
     PREVIEW = "preview"
     FINAL = "final"
@@ -135,6 +160,29 @@ class Business(TimestampMixin, Base):
     brand_profile: Mapped["BrandProfile"] = relationship(
         back_populates="business", cascade="all, delete-orphan", passive_deletes=True
     )
+    accounts: Mapped[list["SocialAccount"]] = relationship(
+        back_populates="business", cascade="all, delete-orphan", passive_deletes=True, order_by="SocialAccount.platform.desc()"
+    )
+
+
+class SocialAccount(TimestampMixin, Base):
+    """The Instagram or Facebook account where a client's posts are published. The keys are in .env, not here."""
+
+    __tablename__ = "social_accounts"
+    __table_args__ = (
+        UniqueConstraint("business_id", "platform"),
+        # An account belongs to one client, so a post can never appear on another client's page
+        UniqueConstraint("platform", "external_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    business_id: Mapped[int] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"))
+    platform: Mapped[Platform] = mapped_column(choices(Platform, "platform"))
+    provider: Mapped[Provider] = mapped_column(choices(Provider, "provider"))
+    external_id: Mapped[str] = mapped_column(String(100))  # Buffer's channel id, or Meta's account or Page id
+    name: Mapped[str] = mapped_column(String(200))
+
+    business: Mapped[Business] = relationship(back_populates="accounts")
 
 
 class BrandProfile(TimestampMixin, Base):
@@ -196,6 +244,9 @@ class Post(TimestampMixin, Base):
     )
     photos: Mapped[list["MediaAsset"]] = relationship(
         cascade="all, delete-orphan", passive_deletes=True, order_by="MediaAsset.position"
+    )
+    publications: Mapped[list["Publication"]] = relationship(
+        back_populates="post", cascade="all, delete-orphan", passive_deletes=True, order_by="Publication.platform.desc()"
     )
 
 
@@ -302,6 +353,34 @@ class MediaAsset(TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(300))
     md5: Mapped[str] = mapped_column(String(32))  # Drive's fingerprint: shows when the photo was replaced
     file_url: Mapped[str] = mapped_column(String(1000))
+
+
+class Publication(TimestampMixin, Base):
+    """One post on one platform. There can be only one row for each, so it can't be published twice."""
+
+    __tablename__ = "publications"
+    __table_args__ = (
+        UniqueConstraint("post_id", "platform"),
+        CheckConstraint("status != 'pending' OR try_at IS NOT NULL", name="pending_has_time"),
+        CheckConstraint("starts_with(link, 'https://')", name="link_is_https"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    post_id: Mapped[int] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"))
+    platform: Mapped[Platform] = mapped_column(choices(Platform, "platform"))
+    status: Mapped[PublicationStatus] = mapped_column(choices(PublicationStatus, "status"), index=True)
+    # Where it was sent, which stays true when the client's account is changed later
+    provider: Mapped[Provider | None] = mapped_column(choices(Provider, "provider"))
+    account_name: Mapped[str | None] = mapped_column(String(200))
+    external_id: Mapped[str | None] = mapped_column(String(200))  # the platform's or Buffer's id of the post
+    link: Mapped[str | None] = mapped_column(String(1000))
+    error: Mapped[str | None] = mapped_column(Text)
+    tries: Mapped[int] = mapped_column(default=0, server_default="0")
+    try_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # when to publish, or to try again
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # when the last try began
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    post: Mapped[Post] = relationship(back_populates="publications")
 
 
 class UsageRecord(TimestampMixin, Base):

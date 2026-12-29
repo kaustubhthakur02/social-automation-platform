@@ -1,0 +1,30 @@
+{% extends "admin.html" %}
+{% block title %}{{ business.name }}: Instagram and Facebook{% endblock %}
+{% block content %}
+<div class="narrow">
+<h1>{{ business.name }}: Instagram and Facebook</h1>
+<p class="hint">Approved posts are published on these accounts automatically, at their posting time.</p>
+{% if message %}<p class="error" role="alert">{{ message }}</p>{% endif %}
+{% if not has_buffer %}<p class="error">Buffer isn't connected yet. DEPLOY.md, "Publishing", has the steps.</p>{% endif %}
+<form method="post">
+ {% for platform, choices, saved in platforms %}
+ <div class="field">
+  <label for="{{ platform.value }}">{{ platform.label }}</label>
+  <select id="{{ platform.value }}" name="{{ platform.value }}">
+   <option value="">Not connected: posted by hand</option>
+   {% for c in choices %}<option value="{{ c.value }}"{% if c.value == saved %} selected{% endif %}>{{ c.name }} ({{ "Buffer" if c.provider.value == "buffer" else "our Meta app" }})</option>{% endfor %}
+  </select>
+  {% for c in choices if c.problem %}<p class="error">{{ c.name }} {{ c.problem }}</p>{% endfor %}
+ </div>
+ {% endfor %}
+ <p class="hint">Until Meta has approved our app, Facebook posts made through it are visible only to people with a role on the app. Use Buffer for clients.</p>
+ <button class="main">Save</button>
+</form>
+{% if waiting %}
+<h2>Approved posts waiting</h2>
+<p><b>Check these before you connect an account.</b> Each one with a posting time in the future is then published automatically. If you have already scheduled one in Buffer by hand, open it and press "I posted or scheduled it by hand", or it is posted twice.</p>
+<ul>{% for post, when in waiting %}<li><a href="/posts/{{ post.id }}">{{ post.topic }}</a>, {{ when.strftime("%a %-d %b, %-I:%M %p") }}</li>{% endfor %}</ul>
+{% endif %}
+<p><a href="/clients">Back to clients</a></p>
+</div>
+{% endblock %}

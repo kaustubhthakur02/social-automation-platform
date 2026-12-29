@@ -85,12 +85,28 @@ with `nano`, and run `docker compose up -d`. Then delete the downloaded file.
 
 Last, open Clients > Photo folder and paste the link of each client's folder.
 
+## Publishing
+
+Approved posts are published every 5 minutes, when their posting time comes. Clients go through Buffer
+until Meta has approved our app.
+
+1. In Buffer, connect the client's Instagram and Facebook Page. Instagram must be a professional account
+   (Business or Creator): Buffer can't publish to personal ones by itself.
+2. On https://publish.buffer.com/settings/api, create an API key with these permissions: read and write
+   posts, read the account, and read and write assets.
+3. Put it in the server's `.env` as `BUFFER_API_KEY=...` and run `docker compose up -d`.
+4. Open Clients > Connect Instagram and Facebook, and choose the accounts. Look at the approved posts listed
+   there first: any that are already scheduled in Buffer by hand would be posted twice.
+
+When something can't be published, the post is in "Needs you" on the Posts page. "Not sure if it is online"
+means the connection broke at the last moment: look at the account before you publish it again.
+
 ## Everyday
 
 ```bash
 docker compose ps                                     # is it running
 docker compose logs -f api                            # app logs, Ctrl+C to stop viewing
-docker compose logs -f worker                         # background jobs: photos, writing, slides
+docker compose logs -f worker                         # background jobs: photos, writing, slides, publishing
 docker compose stop worker                            # pause them; "docker compose up -d" starts them again
 docker compose exec api python scripts/sample_post.py # made-up post, prints an approve link
 ```

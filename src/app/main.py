@@ -6,6 +6,7 @@ from fastapi import FastAPI, Form
 from fastapi.responses import HTMLResponse
 from starlette.middleware.sessions import SessionMiddleware
 
+from app.accounts import router as accounts_router
 from app.approvals import router as approvals_router
 from app.auth import require_login
 from app.auth import router as auth_router
@@ -16,7 +17,7 @@ from app.lessons import router as lessons_router
 from app.looks import router as looks_router
 from app.photos import router as photos_router
 from app.posts import router as posts_router
-from app.publisher import PublishError, publish_facebook, publish_image
+from app.publisher import PublishError, publish_facebook, publish_instagram
 from app.webhook import router as webhook_router
 
 app = FastAPI(title="Social Automation")
@@ -38,6 +39,7 @@ app.include_router(images_router)
 app.include_router(looks_router)
 app.include_router(photos_router)
 app.include_router(lessons_router)
+app.include_router(accounts_router)
 
 PAGE = """<!doctype html>
 <html><head><meta charset="utf-8"><title>KriyoLabs Social Automation</title>
@@ -109,19 +111,20 @@ def publish(
     instagram: Annotated[str, Form()] = "",
     facebook: Annotated[str, Form()] = "",
 ):
-    targets = [("Instagram", publish_image)] * bool(instagram) + [("Facebook", publish_facebook)] * bool(facebook)
+    targets = [("Instagram", publish_instagram, settings.ig_user_id)] * bool(instagram)
+    targets += [("Facebook", publish_facebook, settings.fb_page_id)] * bool(facebook)
     if not targets:
         notice = '<div class="msg bad">Choose Instagram, Facebook or both.</div>'
         return render(image_url, caption, hashtags, bool(instagram), bool(facebook), notice)
 
     text = full_caption(caption, hashtags)
     lines = []
-    for name, send in targets:
+    for name, send, account_id in targets:
         try:
-            result = send(image_url, text)
-            link = escape(result["permalink"])
+            result = send(account_id, [image_url], text)
+            link = escape(result.link or "")
             lines.append(
-                f'<div class="msg good">{name}: published (ID {escape(result["media_id"])}). '
+                f'<div class="msg good">{name}: published (ID {escape(result.post_id)}). '
                 f'<a href="{link}" target="_blank">View post</a></div>'
             )
         except PublishError as error:

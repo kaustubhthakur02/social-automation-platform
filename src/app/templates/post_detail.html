@@ -33,6 +33,26 @@
 <p class="hint">Then change its date and time, and ask again.</p></form>
 {% endif %}
 
+{% if post.publications %}
+<h2>Publishing</h2>
+{% for p in post.publications %}
+{% set status = p.status.value %}
+<div class="box {{ 'good' if status == 'published' else 'info' }}">
+ <b>{{ p.platform.label }}{% if p.account_name %} ({{ p.account_name }}){% endif %}: {{ {"pending": "waiting to be published", "sending": "being published", "processing": "Buffer is publishing it", "published": "published", "failed": "not published", "unsure": "not sure if it is online"}[status] }}</b>
+ {% if p.link %}<p><a href="{{ p.link }}" target="_blank" rel="noopener noreferrer">Open the post</a></p>{% endif %}
+ {% if p.error and status != "published" %}<p class="text">{{ p.error }}</p>{% endif %}
+ {% if status == "unsure" %}<p class="error">Look at the account first. If the post is there, don't try again: it would be posted twice.</p>{% endif %}
+ {% if status in ("failed", "unsure") %}
+ <form method="post" action="/posts/{{ post.id }}/publications/{{ p.id }}/online">
+  <p><label for="online-{{ p.id }}">Link to the post (optional)</label><input id="online-{{ p.id }}" name="link" placeholder="https://"></p>
+  <button>It is online</button>
+ </form>
+ <form method="post" action="/posts/{{ post.id }}/publications/{{ p.id }}/try-again"><p><button class="{{ 'main' if status == 'failed' }}">{{ "It is not online: publish it now" if status == "unsure" else "Publish it now" }}</button></p></form>
+ {% endif %}
+</div>
+{% endfor %}
+{% endif %}
+
 {% if link %}
 <div class="box info">
  <b>Waiting for the client's answer</b>
@@ -48,8 +68,17 @@
  <form class="inline" method="post" action="/posts/{{ post.id }}/take-back"><button>Take back</button></form>
  <p class="hint">Take it back to fix a mistake. This link then stops working.</p>
 </div>
-{% elif post.status.value in ("approved", "ready") %}
-<p><b>Next:</b> schedule it in Buffer with the images and captions below.</p>
+{% elif approved %}
+<div class="box info">
+ {% if post.business.accounts and not late %}<b>Published automatically at the posting time</b>
+ <p>To {% for account in post.business.accounts %}{% if not loop.first %} and {% endif %}{{ account.platform.label }} ({{ account.name }}){% endfor %}. Don't also schedule it by hand, or it is posted twice.</p>
+ {% elif not post.business.accounts %}<p><b>Next:</b> schedule it in Buffer with the images and captions below, or <a href="/clients/{{ post.business_id }}/accounts">connect the client's accounts</a> to publish automatically.</p>
+ {% endif %}
+ <form class="inline" method="post" action="/posts/{{ post.id }}/posted"><button>I posted or scheduled it by hand</button></form>
+ <form class="inline" method="post" action="/posts/{{ post.id }}/stop"><button>Don't publish it</button></form>
+</div>
+{% elif stopped %}
+<form method="post" action="/posts/{{ post.id }}/resume"><button>Publish it after all</button></form>
 {% elif post.status.value == "preparing" and not can_write %}
 <p>The AI is writing. Reload this page in a minute.</p>
 {% elif automatic %}

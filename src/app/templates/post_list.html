@@ -13,6 +13,20 @@
  </select>
  <noscript><button>Show</button></noscript>
 </form>
+{% if todo %}
+<h2>Needs you ({{ todo|length }})</h2>
+<div class="scroll"><table>
+ <tbody>
+ {% for row in todo %}<tr>
+  <td>{{ row.when.strftime("%a %-d %b, %-I:%M %p") if row.when else "No date" }}</td>
+  <td>{{ row.post.business.name }}</td>
+  <td><a href="/posts/{{ row.post.id }}">{{ row.post.topic }}</a></td>
+  <td style="white-space:pre-wrap">{{ row.needed }}</td>
+ </tr>{% endfor %}
+ </tbody>
+</table></div>
+<h2>All posts</h2>
+{% endif %}
 {% if rows %}
 <div class="scroll"><table>
  <thead><tr><th>Date</th><th>Client</th><th>Topic</th><th>Type</th><th>Status</th><th></th></tr></thead>

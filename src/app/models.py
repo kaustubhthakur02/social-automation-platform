@@ -18,6 +18,7 @@ from sqlalchemy import (
     UniqueConstraint,
     false,
     func,
+    true,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -67,6 +68,27 @@ class AssetKind(StrEnum):
     FACEBOOK_CAPTION = "facebook_caption"
     SLIDE_TEXT = "slide_text"  # what to draw on a slide: the headline, a line break, then the body
     PHOTO = "photo"  # the picture behind the slide with the same position, kept so it can be drawn again
+
+
+class LessonCategory(StrEnum):
+    TEXT = "text"  # the AI follows these
+    PHOTO = "photo"  # the rest are notes for the person who picks the photos and colours
+    DESIGN = "design"
+
+
+class Measure(StrEnum):
+    """Texts whose length a lesson can limit. The checker enforces it."""
+
+    SLIDE_HEADLINE = "slide_headline"
+    SLIDE_TEXT = "slide_text"
+    INSTAGRAM_CAPTION = "instagram_caption"
+    FACEBOOK_CAPTION = "facebook_caption"
+
+    @property
+    def label(self) -> str:
+        return {"slide_headline": "Slide headline", "slide_text": "Slide text"}.get(
+            self.value, self.value.replace("_", " ").capitalize()
+        )
 
 
 class Quality(StrEnum):
@@ -199,8 +221,39 @@ class Approval(TimestampMixin, Base):
     reason: Mapped[str] = mapped_column(Text, default="")  # why not, or an optional comment when approved
     decided_by: Mapped[str | None] = mapped_column(String(200))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reminded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # What the comment asks for: {"slides": [2], "captions": false, "photos": [], "for_person": ""}.
+    # Empty until feedback.py has read the comment
+    changes: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    # The topic, type or notes were edited after this answer, so nothing of this version is reused
+    start_over: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     post: Mapped[Post] = relationship(back_populates="approvals")
+
+
+class FeedbackRule(TimestampMixin, Base):
+    """One lesson from a client's feedback, used in every new post of that client only.
+
+    With a measure it is a word limit; the text then only says so in words.
+    """
+
+    __tablename__ = "feedback_rules"
+    __table_args__ = (
+        CheckConstraint("(measure IS NULL) = (max_words IS NULL)", name="limit_is_complete"),
+        CheckConstraint("max_words > 0", name="limit_is_positive"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    business_id: Mapped[int] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    # The answer it came from; empty when a person typed it
+    approval_id: Mapped[int | None] = mapped_column(ForeignKey("approvals.id", ondelete="SET NULL"))
+    category: Mapped[LessonCategory] = mapped_column(choices(LessonCategory, "category"))
+    text: Mapped[str] = mapped_column(Text)
+    measure: Mapped[Measure | None] = mapped_column(choices(Measure, "measure"))
+    max_words: Mapped[int | None]
+    active: Mapped[bool] = mapped_column(default=True, server_default=true())  # off: replaced by a newer lesson
+
+    approval: Mapped[Approval | None] = relationship()
 
 
 class GeneratedAsset(TimestampMixin, Base):

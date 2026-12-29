@@ -5,8 +5,9 @@ anything (WhatsApp opens links itself to build previews); only the buttons do.
 """
 
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Form, Request
@@ -33,6 +34,8 @@ router = APIRouter(include_in_schema=False)
 
 QUICK_REASONS = ["Text too long", "Wrong information", "Change the photo", "Change the design", "Change the caption"]
 MAX_COMMENT = 2000
+UNANSWERED = {PostStatus.AWAITING_APPROVAL, PostStatus.SKIPPED}  # skipped at the posting time
+REMIND_AFTER = timedelta(hours=24)
 HEADERS = {
     "Cache-Control": "no-store",
     "Referrer-Policy": "no-referrer",  # don't tell the image host the secret link
@@ -107,23 +110,53 @@ def request_approval(db: Session, post_id: int) -> Approval:
 
 
 def take_back(db: Session, post_id: int) -> None:
-    """Stop asking, to fix a mistake or change the time. The old link stops working; ask again for a new one."""
+    """Stop asking, to fix a mistake or change the time. The old link stops working; ask again for a new one.
+
+    Also brings back a post that was skipped because nobody answered in time.
+    """
     # The same locks as decide(), so an answer and a take-back can't both happen
     approval = db.scalar(
         select(Approval)
         .join(Approval.post)
-        .where(Approval.post_id == post_id, Approval.decision.is_(None), Post.status == PostStatus.AWAITING_APPROVAL)
+        .where(Approval.post_id == post_id, Approval.decision.is_(None), Post.status.in_(UNANSWERED))
         .with_for_update()
     )
     if approval is None:
         raise ApprovalError("This post isn't waiting for an answer any more")
-    approval.post.status = PostStatus.PREPARED
+    approval.post.status, approval.post.error = PostStatus.PREPARED, None
     db.delete(approval)
     db.commit()
 
 
 def approval_link(approval: Approval) -> str:
     return f"{settings.public_url.rstrip('/')}/approve/{approval.token}"
+
+
+def local_time(post: Post) -> datetime | None:
+    """The posting time on the client's own clock."""
+    return post.scheduled_at and post.scheduled_at.astimezone(ZoneInfo(post.business.timezone))
+
+
+def whatsapp_link(approval: Approval, reminder: bool = False) -> str:
+    """Opens WhatsApp with the message ready. A person presses send, so it needs no Meta approval."""
+    post = approval.post
+    when = f"{local_time(post):%A, %-d %B at %-I:%M %p}"
+    if reminder:
+        text = f'Reminder: your post "{post.topic}" is planned for {when}. It is published only if you approve it.'
+    elif approval.round > 1:
+        text = f'We changed your post "{post.topic}" as you asked. It is planned for {when}. Please check it again.'
+    else:
+        text = f'Your post "{post.topic}" is ready. It is planned for {when}. Please check it and approve it.'
+    number = post.business.brand_profile.approver_number or ""  # without one, WhatsApp asks whom to send it to
+    return f"https://wa.me/{number}?text={quote(f'{text} {approval_link(approval)}')}"
+
+
+def reminder_due(approval: Approval) -> bool:
+    """Once, after 24 hours without an answer, or halfway to the posting time if that is sooner."""
+    if approval.reminded_at or not can_decide(approval):
+        return False
+    wait = min(REMIND_AFTER, (approval.post.scheduled_at - approval.created_at) / 2)
+    return datetime.now(UTC) >= approval.created_at + wait
 
 
 def can_decide(approval: Approval) -> bool:
@@ -139,7 +172,7 @@ def show(request: Request, approval: Approval | None, status_code: int = 200, **
     context = {"approval": approval, "quick_reasons": QUICK_REASONS, "max_comment": MAX_COMMENT, **extra}
     if approval:
         post = approval.post
-        when = post.scheduled_at and post.scheduled_at.astimezone(ZoneInfo(post.business.timezone))
+        when = local_time(post)
         context |= {
             "post": post,
             "when": when and when.strftime("%A, %-d %B %Y at %-I:%M %p"),
@@ -196,7 +229,7 @@ def decide(
     if decision == Decision.APPROVED:
         post.status = PostStatus.APPROVED
     elif approval.round == MAX_ROUNDS:
-        post.status = PostStatus.SKIPPED
+        post.status, post.error = PostStatus.SKIPPED, f"The client said no {MAX_ROUNDS} times."
         log.warning("Post %s skipped: disapproved %s times", post.id, MAX_ROUNDS)
     else:
         post.status = PostStatus.DISAPPROVED

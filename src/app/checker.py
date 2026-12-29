@@ -2,7 +2,7 @@
 
 import re
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -21,8 +21,28 @@ class Limits:
 
 # By PostType value. Only these types can be written by the AI
 LIMITS = {"carousel": Limits(), "single": Limits(slides=1, body_words=20)}
+# By Measure value: the field a client's word limit changes, and the lowest limit that still makes sense
+MEASURED = {
+    "slide_headline": ("headline_words", 3),
+    "slide_text": ("body_words", 8),
+    "instagram_caption": ("instagram_words", 20),
+    "facebook_caption": ("facebook_words", 20),
+}
 HASHTAGS = 5  # in total, including the business's own
 CAPTION_SLACK = 0.2  # a caption a few words too long isn't worth paying for another try
+
+
+def tighten(limits: Limits, word_limits: dict[str, int]) -> Limits:
+    """With this client's own word limits. They can only make a text shorter: the slides have no room for more."""
+    changes = {}
+    for measure, words in word_limits.items():
+        name, lowest = MEASURED[measure]
+        now, words = getattr(limits, name), max(words, lowest)
+        if isinstance(now, int):
+            changes[name] = min(now, words)
+        elif words < now[1]:
+            changes[name] = (min(now[0], words // 2), words)
+    return replace(limits, **changes)
 
 
 class Slide(BaseModel):
@@ -73,6 +93,13 @@ def join_hashtags(brand: list[str], topic: list[str]) -> list[str]:
 def full_caption(caption: str, post_text: PostText, rules: Rules) -> str:
     """The caption as it will be published."""
     return f"{caption.strip()}\n\n{' '.join(join_hashtags(rules.brand_hashtags, post_text.hashtags))}"
+
+
+def split_caption(text: str) -> tuple[str, list[str]]:
+    """The opposite of full_caption: the caption, and the hashtags of its last paragraph."""
+    caption, _, last = text.rpartition("\n\n")
+    tags = last.split()
+    return (caption, tags) if caption and all(tag.startswith("#") for tag in tags) else (text, [])
 
 
 def simplify(text: str) -> str:

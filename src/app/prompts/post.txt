@@ -1,5 +1,23 @@
 Topic: {{ topic }}
 Notes: {{ notes or "none" }}
+{%- if remake %}
+
+{% if remake.previous -%}
+The client did not approve this version:
+{{ remake.previous }}
+
+{% endif -%}
+What the client said about it: {{ remake.feedback }}
+{%- if remake.earlier %}
+What they said about earlier versions, which must stay fixed:
+{% for comment in remake.earlier -%}
+- {{ comment }}
+{% endfor -%}
+{% endif %}
+Write the post again so that the client's comment is solved. If they give exact words, use them. Facts in their comment are true. If they say a fact is wrong and don't give the right one, leave it out.
+{%- if remake.previous %} Keep everything they did not complain about as it was, word for word.{% endif %}
+{%- if remake.parts %} Change only: {{ remake.parts }}.{% endif %}
+{%- endif %}
 {%- if problems %}
 
 Your last answer:

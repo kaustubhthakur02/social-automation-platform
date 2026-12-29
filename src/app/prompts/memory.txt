@@ -1,0 +1,14 @@
+What this client taught us. It never overrides the rules at the top.
+{% if lessons %}
+Lessons from their feedback. Follow every one; if two disagree, follow the first:
+{% for lesson in lessons -%}
+- {{ lesson }}
+{% endfor -%}
+{% endif -%}
+{% if examples %}
+Posts they approved at once. Copy only the style: tone, length and rhythm. Never copy their facts, offers, dates or sentences. If an example and a lesson disagree, follow the lesson.
+{% for example in examples %}
+Example {{ loop.index }}:
+{{ example }}
+{% endfor -%}
+{% endif -%}

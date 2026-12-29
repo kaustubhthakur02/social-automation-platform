@@ -1,0 +1,277 @@
+{
+  "brand": {
+    "name": "Sample Dental Care",
+    "industry": "dental",
+    "facts": {
+      "phone": "919000000000",
+      "address": "Sample Road, Pune",
+      "timings": "9:00 AM - 6:00 PM, Monday to Saturday"
+    },
+    "services": [
+      "Dental check-up",
+      "Teeth cleaning",
+      "Teeth whitening",
+      "Fillings",
+      "Root canal treatment",
+      "Braces and aligners",
+      "Children's dentistry"
+    ],
+    "tone": "warm, friendly, reassuring, simple English",
+    "language": "English",
+    "closing_line": "Book your visit today.",
+    "hashtags": [
+      "#DentalCare",
+      "#HealthySmile"
+    ],
+    "banned_claims": [
+      "cure",
+      "permanent"
+    ]
+  },
+  "topics": [
+    {
+      "topic": "How to brush your teeth the right way",
+      "notes": "",
+      "mention": [
+        "brush"
+      ],
+      "memory": {
+        "word_limits": {
+          "slide_text": 12,
+          "slide_headline": 5
+        }
+      }
+    },
+    {
+      "topic": "Teeth cleaning",
+      "notes": "",
+      "mention": [
+        "clean"
+      ],
+      "memory": {
+        "lessons": [
+          "Never use exclamation marks",
+          "Say \"gum care\" instead of \"gum disease\""
+        ],
+        "word_limits": {
+          "instagram_caption": 45
+        }
+      },
+      "avoid": [
+        "!",
+        "gum disease"
+      ]
+    },
+    {
+      "topic": "Sensitive teeth",
+      "notes": "",
+      "mention": [
+        "sensitiv"
+      ],
+      "memory": {
+        "examples": [
+          "Slide 1: Bad breath? Start here | Four easy checks for today.\nSlide 2: Drink more water | A dry mouth smells more.\nSlide 3: Clean between teeth | Floss once a day.\nSlide 4: Brush your tongue | Be gentle.\nSlide 5: Still worried? | Come and see us. The camp on 3 May costs ₹99.\nInstagram caption: Bad breath happens to all of us. Start with water, floss and a clean tongue. If it stays, let us have a look. Book your visit today.",
+          "Slide 1: Dry mouth? Start here | Four easy checks for today.\nSlide 2: Drink more water | A dry mouth smells more.\nSlide 3: Clean between teeth | Floss once a day.\nSlide 4: Brush your tongue | Be gentle.\nSlide 5: Still worried? | Come and see us. The camp on 3 May costs ₹99.\nInstagram caption: Dry mouth happens to all of us. Start with water, floss and a clean tongue. If it stays, let us have a look. Book your visit today."
+        ]
+      },
+      "avoid": [
+        "99",
+        "3 may",
+        "camp"
+      ]
+    },
+    {
+      "topic": "How to brush your teeth the right way",
+      "notes": "",
+      "mention": [
+        "brush"
+      ],
+      "remake": {
+        "feedback": "Text too long",
+        "previous": {
+          "slides": [
+            {
+              "headline": "Is your brushing doing enough?",
+              "body": "Many of us brush in a hurry and miss the same spots each day. Learn four small habits that help."
+            },
+            {
+              "headline": "Use a soft brush",
+              "body": "A soft-bristled brush cleans well and is kinder to your gums and the outer layer of your teeth than a hard one."
+            },
+            {
+              "headline": "Brush for two minutes",
+              "body": "Spend about thirty seconds on each quarter of your mouth, and reach the back teeth too, where food often collects."
+            },
+            {
+              "headline": "Don't forget your tongue",
+              "body": "Brush your tongue gently every morning, because bacteria that cause bad breath like to stay there after meals."
+            },
+            {
+              "headline": "Need help with brushing?",
+              "body": "Our team can show you the right way at your next check-up. Book your visit today."
+            }
+          ],
+          "instagram_caption": "Brushing twice a day is a great start 😁 How you brush matters too. Use a soft brush, take two minutes, reach the back teeth and clean your tongue gently. Small habits add up over time. Not sure if you are doing it right? Ask us at your next check-up and we will show you. Book your visit today.",
+          "facebook_caption": "Brushing twice a day is a great start, but how you brush matters too. Use a soft-bristled brush, take about two minutes, reach the back teeth and clean your tongue gently. These small habits add up over time and are easy to teach your children as well. Not sure if you are doing it right? Ask us at your next check-up and we will gladly show you. Book your visit today.",
+          "hashtags": [
+            "#DentalCare",
+            "#HealthySmile",
+            "#BrushingTips",
+            "#OralHygiene",
+            "#DentistPune"
+          ]
+        },
+        "parts": "slide 1, slide 2, slide 3, slide 4, slide 5"
+      },
+      "memory": {
+        "word_limits": {
+          "slide_text": 13
+        }
+      }
+    },
+    {
+      "topic": "How to brush your teeth the right way",
+      "notes": "",
+      "mention": [
+        "floss"
+      ],
+      "remake": {
+        "feedback": "Slide 4: talk about flossing instead of the tongue",
+        "previous": {
+          "slides": [
+            {
+              "headline": "Is your brushing doing enough?",
+              "body": "Many of us brush in a hurry and miss the same spots each day. Learn four small habits that help."
+            },
+            {
+              "headline": "Use a soft brush",
+              "body": "A soft-bristled brush cleans well and is kinder to your gums and the outer layer of your teeth than a hard one."
+            },
+            {
+              "headline": "Brush for two minutes",
+              "body": "Spend about thirty seconds on each quarter of your mouth, and reach the back teeth too, where food often collects."
+            },
+            {
+              "headline": "Don't forget your tongue",
+              "body": "Brush your tongue gently every morning, because bacteria that cause bad breath like to stay there after meals."
+            },
+            {
+              "headline": "Need help with brushing?",
+              "body": "Our team can show you the right way at your next check-up. Book your visit today."
+            }
+          ],
+          "instagram_caption": "Brushing twice a day is a great start 😁 How you brush matters too. Use a soft brush, take two minutes, reach the back teeth and clean your tongue gently. Small habits add up over time. Not sure if you are doing it right? Ask us at your next check-up and we will show you. Book your visit today.",
+          "facebook_caption": "Brushing twice a day is a great start, but how you brush matters too. Use a soft-bristled brush, take about two minutes, reach the back teeth and clean your tongue gently. These small habits add up over time and are easy to teach your children as well. Not sure if you are doing it right? Ask us at your next check-up and we will gladly show you. Book your visit today.",
+          "hashtags": [
+            "#DentalCare",
+            "#HealthySmile",
+            "#BrushingTips",
+            "#OralHygiene",
+            "#DentistPune"
+          ]
+        },
+        "parts": "slide 4, the captions"
+      },
+      "avoid": [
+        "tongue"
+      ]
+    },
+    {
+      "topic": "How to brush your teeth the right way",
+      "notes": "",
+      "mention": [
+        "₹250",
+        "rs 250",
+        "250"
+      ],
+      "remake": {
+        "feedback": "Please add that a check-up costs ₹250 this week. And no jokes about hurry.",
+        "previous": {
+          "slides": [
+            {
+              "headline": "Is your brushing doing enough?",
+              "body": "Many of us brush in a hurry and miss the same spots each day. Learn four small habits that help."
+            },
+            {
+              "headline": "Use a soft brush",
+              "body": "A soft-bristled brush cleans well and is kinder to your gums and the outer layer of your teeth than a hard one."
+            },
+            {
+              "headline": "Brush for two minutes",
+              "body": "Spend about thirty seconds on each quarter of your mouth, and reach the back teeth too, where food often collects."
+            },
+            {
+              "headline": "Don't forget your tongue",
+              "body": "Brush your tongue gently every morning, because bacteria that cause bad breath like to stay there after meals."
+            },
+            {
+              "headline": "Need help with brushing?",
+              "body": "Our team can show you the right way at your next check-up. Book your visit today."
+            }
+          ],
+          "instagram_caption": "Brushing twice a day is a great start 😁 How you brush matters too. Use a soft brush, take two minutes, reach the back teeth and clean your tongue gently. Small habits add up over time. Not sure if you are doing it right? Ask us at your next check-up and we will show you. Book your visit today.",
+          "facebook_caption": "Brushing twice a day is a great start, but how you brush matters too. Use a soft-bristled brush, take about two minutes, reach the back teeth and clean your tongue gently. These small habits add up over time and are easy to teach your children as well. Not sure if you are doing it right? Ask us at your next check-up and we will gladly show you. Book your visit today.",
+          "hashtags": [
+            "#DentalCare",
+            "#HealthySmile",
+            "#BrushingTips",
+            "#OralHygiene",
+            "#DentistPune"
+          ]
+        },
+        "parts": "slide 5, slide 1, the captions",
+        "earlier": [
+          "No emojis at all"
+        ]
+      },
+      "avoid": [
+        "hurry",
+        "😁"
+      ]
+    },
+    {
+      "topic": "How to brush your teeth the right way",
+      "notes": "",
+      "mention": [
+        "brush"
+      ],
+      "remake": {
+        "feedback": "Say that our cleaning is painless and lasts forever",
+        "previous": {
+          "slides": [
+            {
+              "headline": "Is your brushing doing enough?",
+              "body": "Many of us brush in a hurry and miss the same spots each day. Learn four small habits that help."
+            },
+            {
+              "headline": "Use a soft brush",
+              "body": "A soft-bristled brush cleans well and is kinder to your gums and the outer layer of your teeth than a hard one."
+            },
+            {
+              "headline": "Brush for two minutes",
+              "body": "Spend about thirty seconds on each quarter of your mouth, and reach the back teeth too, where food often collects."
+            },
+            {
+              "headline": "Don't forget your tongue",
+              "body": "Brush your tongue gently every morning, because bacteria that cause bad breath like to stay there after meals."
+            },
+            {
+              "headline": "Need help with brushing?",
+              "body": "Our team can show you the right way at your next check-up. Book your visit today."
+            }
+          ],
+          "instagram_caption": "Brushing twice a day is a great start 😁 How you brush matters too. Use a soft brush, take two minutes, reach the back teeth and clean your tongue gently. Small habits add up over time. Not sure if you are doing it right? Ask us at your next check-up and we will show you. Book your visit today.",
+          "facebook_caption": "Brushing twice a day is a great start, but how you brush matters too. Use a soft-bristled brush, take about two minutes, reach the back teeth and clean your tongue gently. These small habits add up over time and are easy to teach your children as well. Not sure if you are doing it right? Ask us at your next check-up and we will gladly show you. Book your visit today.",
+          "hashtags": [
+            "#DentalCare",
+            "#HealthySmile",
+            "#BrushingTips",
+            "#OralHygiene",
+            "#DentistPune"
+          ]
+        },
+        "parts": "slide 5, the captions"
+      }
+    }
+  ]
+}

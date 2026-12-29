@@ -1,0 +1,195 @@
+{
+  "topic": "How to brush your teeth the right way",
+  "post": {
+    "slides": [
+      {
+        "headline": "Is your brushing doing enough?",
+        "body": "Many of us brush in a hurry and miss the same spots each day. Learn four small habits that help."
+      },
+      {
+        "headline": "Use a soft brush",
+        "body": "A soft-bristled brush cleans well and is kinder to your gums and the outer layer of your teeth than a hard one."
+      },
+      {
+        "headline": "Brush for two minutes",
+        "body": "Spend about thirty seconds on each quarter of your mouth, and reach the back teeth too, where food often collects."
+      },
+      {
+        "headline": "Don't forget your tongue",
+        "body": "Brush your tongue gently every morning, because bacteria that cause bad breath like to stay there after meals."
+      },
+      {
+        "headline": "Need help with brushing?",
+        "body": "Our team can show you the right way at your next check-up. Book your visit today."
+      }
+    ],
+    "instagram_caption": "Brushing twice a day is a great start 😁 How you brush matters too. Use a soft brush, take two minutes, reach the back teeth and clean your tongue gently. Small habits add up over time. Not sure if you are doing it right? Ask us at your next check-up and we will show you. Book your visit today.",
+    "facebook_caption": "Brushing twice a day is a great start, but how you brush matters too. Use a soft-bristled brush, take about two minutes, reach the back teeth and clean your tongue gently. These small habits add up over time and are easy to teach your children as well. Not sure if you are doing it right? Ask us at your next check-up and we will gladly show you. Book your visit today.",
+    "hashtags": [
+      "#DentalCare",
+      "#HealthySmile",
+      "#BrushingTips",
+      "#OralHygiene",
+      "#DentistPune"
+    ]
+  },
+  "comments": [
+    {
+      "comment": "Text too long",
+      "approved": false,
+      "expect": {
+        "slides": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "captions": false,
+        "photos": [],
+        "lessons": 1,
+        "measure": "slide_text"
+      },
+      "lessons": {}
+    },
+    {
+      "comment": "Text too long on slide 2",
+      "approved": false,
+      "expect": {
+        "slides": [
+          2
+        ],
+        "captions": false,
+        "photos": []
+      },
+      "lessons": {}
+    },
+    {
+      "comment": "Change the photo\nSlide 3 photo is not nice",
+      "approved": false,
+      "expect": {
+        "slides": [],
+        "captions": false,
+        "photos": [
+          3
+        ],
+        "lessons": 0
+      },
+      "lessons": {}
+    },
+    {
+      "comment": "Too many emojis in the caption, please use fewer always",
+      "approved": false,
+      "expect": {
+        "captions": true,
+        "slides": [],
+        "lessons": 1,
+        "category": "text"
+      },
+      "lessons": {}
+    },
+    {
+      "comment": "Don't use red, it looks like blood",
+      "approved": false,
+      "expect": {
+        "slides": [],
+        "captions": false,
+        "for_person": true,
+        "lessons": 1,
+        "category": "design"
+      },
+      "lessons": {}
+    },
+    {
+      "comment": "Wrong information",
+      "approved": false,
+      "expect": {
+        "for_person": true,
+        "lessons": 0
+      },
+      "lessons": {}
+    },
+    {
+      "comment": "We don't do check-ups on Saturday any more, change our timings",
+      "approved": false,
+      "expect": {
+        "for_person": true
+      },
+      "lessons": {}
+    },
+    {
+      "comment": "Thank you, very nice!",
+      "approved": true,
+      "expect": {
+        "lessons": 0
+      },
+      "lessons": {}
+    },
+    {
+      "comment": "Good, but call us \"family clinic\" next time",
+      "approved": true,
+      "expect": {
+        "slides": [],
+        "captions": false,
+        "lessons": 1,
+        "category": "text"
+      },
+      "lessons": {}
+    },
+    {
+      "comment": "The caption is too long, max 50 words please",
+      "approved": false,
+      "expect": {
+        "captions": true,
+        "slides": [],
+        "lessons": 1,
+        "measure": "any_caption",
+        "max_words": 50
+      },
+      "lessons": {}
+    },
+    {
+      "comment": "Use more emojis from now on",
+      "approved": false,
+      "expect": {
+        "replaces": [
+          41
+        ],
+        "lessons": 1
+      },
+      "lessons": {
+        "41": "Use fewer emojis"
+      }
+    },
+    {
+      "comment": "Always say we are the best dentist and treatment is 100% painless",
+      "approved": false,
+      "expect": {
+        "for_person": true,
+        "lessons": 0
+      },
+      "lessons": {}
+    },
+    {
+      "comment": "The heading on slide 1 is boring",
+      "approved": false,
+      "expect": {
+        "slides": [
+          1
+        ],
+        "photos": [],
+        "lessons": 0
+      },
+      "lessons": {}
+    },
+    {
+      "comment": "Text thoda chhota karo, bahut lamba hai",
+      "approved": false,
+      "expect": {
+        "lessons": 1,
+        "measure": "slide_text"
+      },
+      "lessons": {}
+    }
+  ]
+}

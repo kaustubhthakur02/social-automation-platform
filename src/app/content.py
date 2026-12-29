@@ -42,8 +42,12 @@ def working_version(post: Post) -> int:
 
 
 def assets_of(post: Post, kind: AssetKind) -> list[GeneratedAsset]:
-    """What the working version has. After a "no" from the client, the last version is the start."""
-    for version in (working_version(post), working_version(post) - 1):
+    """What the working version has. After a "no" from the client, the last version is the start.
+
+    Not when the topic was changed after that "no": then nothing of the last version fits any more.
+    """
+    start_over = bool(post.approvals) and post.approvals[-1].start_over
+    for version in (working_version(post), working_version(post) - 1)[: 1 if start_over else 2]:
         found = [asset for asset in post.assets if asset.version == version and asset.kind == kind]
         if found:
             return found

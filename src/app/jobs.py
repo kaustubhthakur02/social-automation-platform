@@ -1,4 +1,5 @@
-"""What the background jobs do: copy photos, make the posts that are due, check approved posts.
+"""What the background jobs do: copy photos, make the posts that are due, read the clients' answers,
+remake what they didn't approve, skip what nobody answered, check approved posts.
 
 worker.py decides when they run. Nothing here depends on Celery, so the tests call it directly.
 """
@@ -10,19 +11,36 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.ai import AiError
 from app.approvals import is_complete, preview_of
 from app.checker import LIMITS
 from app.config import settings
-from app.content import ContentError, assets_of, make_slides, slides_of
-from app.drafts import DraftError, is_stuck, write_draft
+from app.content import (
+    ContentError,
+    assets_of,
+    make_slides,
+    slides_of,
+    working_version,
+)
+from app.drafts import TEXT_KINDS, DraftError, is_stuck, refusal, write_draft
 from app.drive import DriveError
+from app.feedback import UNCLEAR, changes_from, read_answer, unread
 from app.images import path_of
-from app.models import AssetKind, Business, Decision, Post, PostStatus
+from app.models import (
+    MAX_ROUNDS,
+    Approval,
+    AssetKind,
+    Business,
+    Decision,
+    Post,
+    PostStatus,
+)
 from app.photos import get_photos
 
 log = logging.getLogger("jobs")
 
 WAITING = {PostStatus.PLANNED, PostStatus.SYNCED}
+TO_REMAKE = WAITING | {PostStatus.DISAPPROVED}
 PREPARE_TIME = time(6)  # on the client's own clock
 THURSDAY_BEFORE = timedelta(days=4)  # counted back from the Monday of the post's week
 
@@ -67,10 +85,10 @@ def locked(db: Session, post_id: int) -> Post | None:
 
 
 def explain(db: Session, post_id: int, message: str) -> None:
-    """Show on the post why it isn't made yet. It stays planned, so the next run tries again."""
+    """Show on the post why it isn't made yet. Its status stays, so the next run tries again."""
     db.rollback()
     post = locked(db, post_id)
-    if post and post.status in WAITING:
+    if post and post.status in TO_REMAKE:
         post.error = message
     db.commit()
 
@@ -123,6 +141,132 @@ def make_post(db: Session, post: Post) -> None:
     if post.status in WAITING:
         raise ContentError("The slides are made, but the captions are missing. Add them below.")
     log.info("Post %s is %s", post.id, post.status)
+
+
+def read_answers(db: Session) -> None:
+    """Read the new comments of the clients, for the remake and for the lessons."""
+    for approval_id in unread(db):
+        post_id = db.scalar(select(Approval.post_id).where(Approval.id == approval_id))
+        try:
+            read_answer(db, approval_id)
+        except (AiError, DraftError) as problem:  # nothing was paid, so the next run tries again
+            log.warning("The answer about post %s isn't read yet: %s", post_id, problem)
+            explain(db, post_id, str(problem))
+        except Exception:
+            log.exception("Reading the answer about post %s failed", post_id)
+            db.rollback()
+            # It may have been paid for, so don't try again: a person reads the comment instead
+            approval = db.get(Approval, approval_id, with_for_update=True)
+            if approval and approval.changes is None:
+                approval.changes = changes_from(None, approval.decision == Decision.APPROVED, 0)
+            db.commit()
+
+
+def is_remake_due(post: Post) -> bool:
+    """The client said no, we know why, and nobody has finished the next version yet."""
+    no = refusal(post)
+    return bool(
+        no
+        and no.changes is not None
+        and len(post.approvals) < MAX_ROUNDS
+        and post.type in LIMITS
+        and post.scheduled_at
+        and post.scheduled_at > datetime.now(UTC)
+        and (post.status in TO_REMAKE or is_stuck(post))
+    )
+
+
+def posts_to_remake(db: Session) -> list[int]:
+    posts = db.scalars(
+        select(Post)
+        .where(
+            Post.status.in_(TO_REMAKE | {PostStatus.PREPARING}),
+            Post.scheduled_at > datetime.now(UTC),
+            Post.approvals.any(Approval.decision == Decision.DISAPPROVED),
+        )
+        .order_by(Post.scheduled_at, Post.id)
+    )
+    return [post.id for post in posts if is_remake_due(post)]
+
+
+def remake_post(db: Session, post_id: int) -> None:
+    """The next version after a "no". It ends as prepared: a person looks at it before the client does."""
+    post = locked(db, post_id)
+    if post is None or not is_remake_due(post):
+        db.rollback()
+        return
+    if post.status == PostStatus.PREPARING:  # stuck: a restart cut it off
+        post.status = PostStatus.PLANNED
+    db.commit()
+    try:
+        make_next_version(db, post)
+    except (DraftError, DriveError, ContentError) as problem:
+        explain(db, post_id, str(problem))
+    except Exception:
+        log.exception("Remaking post %s failed", post_id)
+        explain(db, post_id, "Something went wrong while remaking this post. The details are in the worker's log.")
+
+
+def make_next_version(db: Session, post: Post) -> None:
+    """Changes only what the client didn't like. Everything that can stop it comes before the paid step."""
+    no = refusal(post)
+    changes = no.changes
+    new_text = no.start_over or bool(changes["slides"]) or changes["captions"]
+    if not no.start_over:
+        if not new_text and not changes["photos"]:
+            raise ContentError(changes["for_person"] or UNCLEAR)
+        if not any(a.version == no.round and a.kind == AssetKind.SLIDE_TEXT for a in post.assets):
+            raise ContentError("This post was uploaded as finished images, so it can't be remade automatically. Change it by hand below.")
+
+    if post.drive_folder:
+        try:
+            get_photos(db, post.id)
+        except DriveError as error:
+            db.rollback()
+            if no.start_over and not post.photos:
+                raise
+            log.warning("Post %s uses the photos copied earlier: %s", post.id, error)
+        db.refresh(post)
+        if post.status not in TO_REMAKE:  # someone worked on it meanwhile
+            return
+    photos = {} if no.start_over else other_photos(post, changes["photos"])
+
+    if new_text and not any(a.version == working_version(post) and a.kind in TEXT_KINDS for a in post.assets):
+        write_draft(db, post.id)
+        if post.status == PostStatus.PREPARE_FAILED:
+            return
+    texts = [tuple(asset.text.split("\n", 1)) for asset in assets_of(post, AssetKind.SLIDE_TEXT)]
+    make_slides(db, post.id, texts, photos, set())
+    log.info("Version %s of post %s is %s", working_version(post), post.id, post.status)
+
+
+def other_photos(post: Post, slides: list[int]) -> dict[int, str]:
+    """A Drive photo that this post never used, for each of these slides."""
+    if not slides:
+        return {}
+    used = {asset.file_url for asset in post.assets if asset.kind == AssetKind.PHOTO}
+    unused = [photo.file_url for photo in post.photos if photo.file_url not in used]
+    if len(unused) < len(slides):
+        numbers = ", ".join(map(str, slides))
+        where = "in its Drive folder" if post.drive_folder else "on this post"
+        raise ContentError(
+            f"The client wants another photo for slide {numbers}, but there are only {len(unused)} unused photos {where}."
+            " Add more in Drive and it goes on by itself, or choose photos below."
+        )
+    return dict(zip(slides, unused, strict=False))
+
+
+def skip_unanswered(db: Session) -> None:
+    """Nothing is ever published without an answer. "Take back" on the post page brings it back."""
+    now = datetime.now(UTC)
+    query = select(Post.id).where(Post.status == PostStatus.AWAITING_APPROVAL, Post.scheduled_at <= now)
+    for post_id in db.scalars(query.order_by(Post.id)).all():
+        post = locked(db, post_id)
+        if post and post.status == PostStatus.AWAITING_APPROVAL and post.scheduled_at <= now:
+            post.status = PostStatus.SKIPPED
+            post.error = "The client didn't answer before the posting time."
+            log.warning("Post %s skipped: no answer", post_id)
+        db.commit()
 
 
 def sync_photos(db: Session) -> None:

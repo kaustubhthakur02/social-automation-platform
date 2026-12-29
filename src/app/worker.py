@@ -32,6 +32,11 @@ app.conf.update(
             "schedule": crontab(minute="5"),
             "options": {"expires": 55 * MINUTE},
         },
+        "follow-answers": {
+            "task": "follow_answers",
+            "schedule": crontab(minute="3-59/10"),
+            "options": {"expires": 9 * MINUTE},
+        },
         "finalize-approved": {
             "task": "finalize_approved",
             "schedule": crontab(minute="*/10"),
@@ -59,6 +64,22 @@ def prepare_due() -> None:
 def prepare_post(post_id: int) -> None:
     with SessionLocal() as db:
         jobs.prepare_post(db, post_id)
+
+
+@app.task(name="follow_answers")
+def follow_answers() -> None:
+    with SessionLocal() as db:
+        jobs.skip_unanswered(db)
+        jobs.read_answers(db)
+        post_ids = jobs.posts_to_remake(db)
+    for post_id in post_ids:
+        remake_post.apply_async((post_id,), expires=9 * MINUTE)
+
+
+@app.task(name="remake_post")
+def remake_post(post_id: int) -> None:
+    with SessionLocal() as db:
+        jobs.remake_post(db, post_id)
 
 
 @app.task(name="finalize_approved")

@@ -12,7 +12,8 @@ FastAPI + SQLAlchemy 2 + Alembic + Postgres 17. Python 3.12, managed with uv.
 - `uv run python -m app.auth`: set or change the admin password, then restart the app
 - `uv run python -m app.drive key.json`: save the Google service account key in `.env`, then restart the app
 - `uv run python scripts/sample_post.py`: add a made-up post and print its approve link
-- `uv run python scripts/run_evals.py`: score the AI writing on the sample topics. Real OpenAI calls, a few rupees. Run it after every change to a prompt, pack, check or model
+- `uv run python scripts/run_evals.py`: score the AI writing on the sample topics. Real OpenAI calls, a few rupees. Run it after every change to a prompt, pack, check or model. `--set memory` scores lessons, examples and remakes; `--set software` the other industry
+- `uv run python scripts/run_feedback_evals.py`: score how the AI understands clients' comments. Run it after changing `prompts/feedback.txt` or the model
 - `uv run pytest` and `uv run ruff check`: run both before every commit
 
 ## Structure
@@ -21,6 +22,8 @@ FastAPI + SQLAlchemy 2 + Alembic + Postgres 17. Python 3.12, managed with uv.
 - `src/app/auth.py` admin login; every path needs it unless listed in `PUBLIC_PATHS`
 - `src/app/businesses.py` business and brand profile routes
 - `src/app/approvals.py` asks for approval and serves the approve page (`templates/approve.html`)
+- `src/app/feedback.py` reads a client's comment with the AI: what to change in this post (`Approval.changes`) and lessons for the next ones (`FeedbackRule`)
+- `src/app/lessons.py` a client's memory for the AI (lessons, word limits, first-try approvals as examples) and the page to change the lessons
 - `src/app/posts.py` admin pages to plan posts (list, add, edit) and the post page: write with AI, make slides, add images, ask for approval, take back
 - `src/app/drafts.py` writes a post's text and saves it, with every step (`RunStep`) and cost (`UsageRecord`)
 - `src/app/writer.py` the LangGraph graph: build prompt, write, check, retry at most 2 times. No database
@@ -30,7 +33,7 @@ FastAPI + SQLAlchemy 2 + Alembic + Postgres 17. Python 3.12, managed with uv.
 - `src/app/slides.py` draws the slides with Pillow (1080 x 1350 JPEG, Poppins from `fonts/`). No AI and no database
 - `src/app/looks.py` admin pages for each client's logo and colours, with a sample slide
 - `src/app/drive.py` the only file that calls Google Drive (read only, service account); `photos.py` copies a post's photos into `MediaAsset` and has the page for each client's Drive folder
-- `src/app/jobs.py` what the background jobs do: sync photos, make due posts, check approved posts; `worker.py` when they run (Celery and Beat)
+- `src/app/jobs.py` what the background jobs do: sync photos, make due posts, read answers, remake after a "no", skip unanswered posts, check approved posts; `worker.py` when they run (Celery and Beat)
 - `src/app/publisher.py` Instagram and Facebook, `whatsapp.py` sending, `webhook.py` receiving
 - `migrations/` Alembic; `tests/` use a separate `<POSTGRES_DB>_test` database
 - `Dockerfile`, `docker-compose.prod.yml`, `DEPLOY.md` the server, https://social.kriyolabs.com
@@ -42,8 +45,13 @@ FastAPI + SQLAlchemy 2 + Alembic + Postgres 17. Python 3.12, managed with uv.
 - One KriyoLabs Drive, a folder per client, a folder per topic inside it. Look for a topic folder only inside its client's folder, and remove a post's `MediaAsset` rows when its client or folder changes: photos of clients must never mix.
 - `MediaAsset` is what Drive has now; the `photo` assets are what the slides were made with. Getting photos never changes slides already made, or the post's status.
 - Slides are drawn at full size at once (drawing is free), so there is no separate low-quality preview.
-- A post is made automatically from the Thursday before its week (6:00, client's time), or within the hour if urgent or added late. Only first versions: remakes belong to Phase 6.
+- A post is made automatically from the Thursday before its week (6:00, client's time), or within the hour if urgent or added late. `prepare_due` makes only first versions; `follow_answers` makes the remakes.
 - A job never overwrites text, captions or slides that exist. It never retries a `prepare_failed` post, because each try costs money. A post that has to wait (photos, AI limit) stays `planned`, with the reason in `error`.
+- After a "no", only what the client complained about changes: `kept_texts` copies the rest from the version they saw. The remake ends as `prepared`, so a person checks it and sends it.
+- A comment is read once (`Approval.changes` is set, even if the AI's answer was useless), so it is never paid for twice. `Post.status` and the saved versions are the only state: there is no LangGraph checkpointer, and a restart continues from them.
+- When the topic, type or notes change after a "no", `start_over` is set and nothing of the old version is reused.
+- Lessons belong to one client and never go to another. Word limits from lessons can only tighten `LIMITS`. Photo and design lessons are for people, not in the prompt.
+- Reminders are sent by a person through a wa.me link until the Meta app is Live. An unanswered post is skipped at its posting time.
 - `ready` means approved, and checked by `finalize_approved`. Publishing takes only `ready` posts.
 - Run one worker, with `--pool solo`: two would do the jobs twice.
 - This repo is public. Never commit `.env`, tokens, client photos, client brand data or phone numbers.

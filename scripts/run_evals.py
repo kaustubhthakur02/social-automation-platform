@@ -18,7 +18,7 @@ from pathlib import Path
 
 from app.ai import AiError
 from app.config import settings
-from app.prompts import Brand, PackError
+from app.prompts import Brand, Memory, PackError, Remake
 from app.writer import Context, Step, write_post_text
 
 EVALS = Path(__file__).parent.parent / "evals"
@@ -26,12 +26,22 @@ RESULTS = EVALS / "results"
 AT_ONCE = 10
 
 
+def remake_from(remake: dict) -> Remake:
+    """previous is written as normal JSON in the eval file."""
+    return Remake(**remake | {"previous": json.dumps(remake["previous"], indent=1, ensure_ascii=False)})
+
+
 def run_topic(brand: Brand, sample: dict, model: str) -> dict:
     steps: list[Step] = []
     start = time.monotonic()
     problems, post_text, attempts, version = [], None, 0, ""
+    context = Context(
+        brand, sample["topic"], sample["notes"], steps.append, sample.get("type", "carousel"), model,
+        memory=Memory(**sample.get("memory", {})),
+        remake=remake_from(sample["remake"]) if "remake" in sample else None,
+    )  # fmt: skip
     try:
-        result = write_post_text(Context(brand, sample["topic"], sample["notes"], steps.append, sample.get("type", "carousel"), model))
+        result = write_post_text(context)
     except (AiError, PackError) as error:
         problems = [str(error)]
     else:
@@ -40,6 +50,9 @@ def run_topic(brand: Brand, sample: dict, model: str) -> dict:
         text = json.dumps(post_text, ensure_ascii=False).lower()
         if post_text and not any(word in text for word in sample["mention"]):
             problems.append(f"Never mentions any of: {', '.join(sample['mention'])}")
+        for word in sample.get("avoid", []):  # what a lesson or the client's comment forbids
+            if word in text:
+                problems.append(f"Still says: {word}")
     return {
         "topic": sample["topic"],
         "type": sample.get("type", "carousel"),

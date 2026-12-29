@@ -1,6 +1,6 @@
 """Admin pages to plan posts, write them with the AI, make the slides and ask for approval. The login protects them."""
 
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
@@ -9,7 +9,15 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, joinedload
 
-from app.approvals import ApprovalError, approval_link, request_approval, take_back
+from app.approvals import (
+    ApprovalError,
+    approval_link,
+    local_time,
+    reminder_due,
+    request_approval,
+    take_back,
+    whatsapp_link,
+)
 from app.config import settings
 from app.content import (
     CHANGEABLE,
@@ -25,8 +33,9 @@ from app.content import (
     spread,
 )
 from app.database import get_db
-from app.drafts import DraftError, can_write, write_draft
+from app.drafts import DraftError, can_write, refusal, write_draft
 from app.drive import DriveError
+from app.feedback import lessons_from
 from app.images import (
     MAX_UPLOAD_MB,
     ImageError,
@@ -35,7 +44,7 @@ from app.images import (
     store,
     store_photo,
 )
-from app.jobs import is_automatic, is_due, prepare_from
+from app.jobs import is_automatic, is_due, is_remake_due, prepare_from
 from app.models import (
     MAX_ROUNDS,
     AssetKind,
@@ -57,15 +66,11 @@ Field = Annotated[str, Form()]
 EDITABLE = CHANGEABLE | {PostStatus.INPUT_ERROR}
 MAX_LENGTH = {"topic": 300, "drive_folder": 300, "notes": 2000}
 LIST_LIMIT = 200
+SHOW_SKIPPED = timedelta(days=3)  # in the "Needs you" list, counted from the posting time
 
 
 def all_businesses(db: Session) -> list[Business]:
     return list(db.scalars(select(Business).order_by(Business.name, Business.id)))
-
-
-def local_time(post: Post) -> datetime | None:
-    """The posting time on the client's own clock."""
-    return post.scheduled_at and post.scheduled_at.astimezone(ZoneInfo(post.business.timezone))
 
 
 def parse_id(value: str) -> int | None:
@@ -149,6 +154,31 @@ def editable_post(db: Session, post_id: int, lock: bool = False) -> Post:
     return post
 
 
+def needed(post: Post) -> str | None:
+    """What a person has to do for this post now, or nothing."""
+    late = bool(post.scheduled_at and post.scheduled_at <= datetime.now(UTC))
+    match post.status:
+        case PostStatus.PREPARED if late:
+            return "The posting time has passed. Change it."
+        case PostStatus.PREPARED if post.approvals:
+            return f"Version {len(post.approvals) + 1} is ready. Check it and send it to the client."
+        case PostStatus.PREPARED:
+            return "Check it and ask the client."
+        case PostStatus.AWAITING_APPROVAL if post.approvals and reminder_due(post.approvals[-1]):
+            return "No answer yet. Send a reminder."
+        case PostStatus.PREPARE_FAILED | PostStatus.INPUT_ERROR | PostStatus.PUBLISH_FAILED:
+            return post.error or "Something went wrong."
+        case PostStatus.DISAPPROVED if late:
+            return "The client said no, and the posting time has passed. Change it."
+        case PostStatus.PLANNED | PostStatus.SYNCED | PostStatus.DISAPPROVED | PostStatus.APPROVED:
+            return post.error
+        case PostStatus.READY if not late:
+            return "Approved. Schedule it in Buffer."
+        case PostStatus.SKIPPED if post.scheduled_at and post.scheduled_at > datetime.now(UTC) - SHOW_SKIPPED:
+            return f"Skipped. {post.error or ''}"
+    return None
+
+
 @router.get("")
 def list_posts(request: Request, db: Db, business_id: str = ""):
     selected = parse_id(business_id)
@@ -161,9 +191,11 @@ def list_posts(request: Request, db: Db, business_id: str = ""):
     if selected:
         query = query.where(Post.business_id == selected)
     rows = [
-        {"post": post, "when": local_time(post), "editable": post.status in EDITABLE} for post in db.scalars(query)
+        {"post": post, "when": local_time(post), "editable": post.status in EDITABLE, "needed": needed(post)}
+        for post in db.scalars(query)
     ]
-    context = {"rows": rows, "businesses": all_businesses(db), "selected": selected, "limit": LIST_LIMIT}
+    todo = [row for row in reversed(rows) if row["needed"]]  # the soonest first
+    context = {"rows": rows, "todo": todo, "businesses": all_businesses(db), "selected": selected, "limit": LIST_LIMIT}
     return templates.TemplateResponse(request, "post_list.html", context)
 
 
@@ -204,10 +236,14 @@ def edit_post(post_id: int, request: Request, db: Db):
 def update_post(post_id: int, request: Request, db: Db, form: FormData):
     post = editable_post(db, post_id, lock=True)
     values, errors = check_form(form, db)
+    if post.approvals and values["business"] and values["business"] != post.business:
+        errors["business_id"] = "This client has already answered about this post. Add a new post for the other client."
     if errors:
         return show_form(request, db, form, post, errors)
     if any(getattr(post, name) != values[name] for name in ("business", "topic", "type", "notes")):
         clear(db, post, *AssetKind)  # it was made for the old details
+        if refusal(post):
+            post.approvals[-1].start_over = True  # so was the version the client saw
     if any(getattr(post, name) != values[name] for name in ("business", "drive_folder")):
         db.execute(delete(MediaAsset).where(MediaAsset.post_id == post.id))  # photos of the old folder
     for name, value in values.items():
@@ -224,7 +260,10 @@ def show_post(
     post = db.get(Post, post_id)
     if post is None:
         raise HTTPException(status_code=404, detail="Post not found")
-    asking = post.approvals[-1] if post.status == PostStatus.AWAITING_APPROVAL and post.approvals else None
+    last = post.approvals[-1] if post.approvals else None
+    asking = last if post.status == PostStatus.AWAITING_APPROVAL else None
+    no = refusal(post)
+    late = bool(post.scheduled_at and post.scheduled_at <= datetime.now(UTC))
 
     def content(kind: AssetKind) -> list:
         # Once we have asked, show exactly the version we asked about
@@ -240,7 +279,7 @@ def show_post(
     context = {
         "post": post,
         "when": local_time(post),
-        "late": bool(post.scheduled_at and post.scheduled_at <= datetime.now(UTC)),
+        "late": late,
         "message": message,
         "can_write": can_write(post),
         "automatic": is_automatic(post),
@@ -256,6 +295,12 @@ def show_post(
         "max_mb": MAX_UPLOAD_MB,
         "answers": [a for a in post.approvals if a.decision],
         "max_rounds": MAX_ROUNDS,
+        "lessons": lessons_from(db, post),
+        "remaking": bool(no and not post.error and (is_remake_due(post) or (no.changes is None and not late and can_write(post)))),
+        "no_answer": post.status == PostStatus.SKIPPED and last is not None and last.decision is None,
+        "whatsapp": whatsapp_link(asking) if asking else None,
+        "remind": bool(asking and reminder_due(asking)),
+        "reminded": bool(asking and asking.reminded_at),
         "link": approval_link(asking) if asking else None,
         "link_is_local": any(host in settings.public_url for host in ("127.0.0.1", "localhost")),
         "cost": db.scalar(select(func.sum(UsageRecord.cost_usd)).where(UsageRecord.post_id == post.id)),
@@ -388,3 +433,17 @@ def take_back_post(post_id: int, request: Request, db: Db):
         db.rollback()
         return show_post(request, db, post_id, f"{error}.", 409)
     return back_to(post_id)
+
+
+@router.post("/{post_id}/remind")
+def remind(post_id: int, request: Request, db: Db):
+    """Opens WhatsApp with the reminder, and notes that it was sent, so it is asked for only once."""
+    post = db.scalar(select(Post).where(Post.id == post_id).with_for_update())
+    if post is None or post.status != PostStatus.AWAITING_APPROVAL or not post.approvals:
+        db.rollback()
+        return show_post(request, db, post_id, "This post isn't waiting for an answer any more.", 409)
+    approval = post.approvals[-1]
+    approval.reminded_at = datetime.now(UTC)
+    link = whatsapp_link(approval, reminder=True)
+    db.commit()
+    return RedirectResponse(link, status_code=303, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})

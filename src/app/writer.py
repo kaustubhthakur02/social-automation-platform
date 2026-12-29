@@ -19,7 +19,15 @@ from pydantic import ValidationError
 
 from app.ai import AiError, Answer, Usage, ask
 from app.checker import PostText, check
-from app.prompts import Brand, Prompt, build_prompt, build_request
+from app.prompts import (
+    NO_MEMORY,
+    Brand,
+    Memory,
+    Prompt,
+    Remake,
+    build_prompt,
+    build_request,
+)
 
 MAX_RETRIES = 2
 
@@ -52,6 +60,8 @@ class Context:
     on_step: Callable[[Step], None]
     post_type: str = "carousel"
     model: str | None = None
+    memory: Memory = NO_MEMORY
+    remake: Remake | None = None
 
 
 class State(TypedDict):
@@ -76,7 +86,9 @@ def ms_since(start: float) -> int:
 
 def build_step(state: State, runtime: Runtime[Context]) -> dict:
     start, context = time.monotonic(), runtime.context
-    prompt = build_prompt(context.brand, context.topic, context.notes, context.post_type)
+    prompt = build_prompt(
+        context.brand, context.topic, context.notes, context.post_type, context.memory, context.remake
+    )
     context.on_step(
         Step("build_prompt", 1, f"Topic: {context.topic}", prompt.instructions, ms_since(start), prompt.version)
     )
@@ -86,7 +98,7 @@ def build_step(state: State, runtime: Runtime[Context]) -> dict:
 def write_step(state: State, runtime: Runtime[Context]) -> dict:
     start, context = time.monotonic(), runtime.context
     prompt, attempt = state["prompt"], state["attempt"] + 1
-    request = build_request(context.topic, context.notes, state["answer"], state["problems"])
+    request = build_request(context.topic, context.notes, state["answer"], state["problems"], context.remake)
 
     def finish(answer: Answer | None, error: str | None = None) -> None:
         text, usage = (answer.text, answer.usage) if answer else ("", None)

@@ -21,8 +21,17 @@
 <div class="box {{ 'good' if answer.decision.value == 'approved' else 'info' }}">
  <b>Version {{ answer.round }}: {{ "approved" if answer.decision.value == "approved" else "not approved" }}</b>
  {% if answer.reason %}<p class="text">{{ answer.reason }}</p>{% endif %}
+ {% if answer.changes and answer.changes.for_person %}<p><b>For you to do:</b> {{ answer.changes.for_person }}</p>{% endif %}
+ {% for lesson in lessons.get(answer.round, []) %}<p class="hint">Lesson for the next posts: {{ lesson.text }}{% if not lesson.active %} (replaced by a newer one){% endif %}</p>
+ {% if loop.last %}<p class="hint"><a href="/clients/{{ post.business_id }}/lessons">Change the lessons</a></p>{% endif %}{% endfor %}
 </div>
 {% endfor %}
+
+{% if remaking %}<p class="hint">The next version is made automatically within a few minutes, using this answer. Then you check it and send it. You can also change it yourself now.</p>{% endif %}
+{% if no_answer %}
+<form method="post" action="/posts/{{ post.id }}/take-back"><button>Use this post again</button>
+<p class="hint">Then change its date and time, and ask again.</p></form>
+{% endif %}
 
 {% if link %}
 <div class="box info">
@@ -32,6 +41,9 @@
  <input id="link" value="{{ link }}" readonly>
  <p class="hint">Send it only to the client's approver: anyone with this link can approve the post.</p>
  {% if link_is_local %}<p class="error">This link opens only on this laptop. The client can open links after the platform is on the server.</p>{% endif %}
+ {% if remind %}<form method="post" action="/posts/{{ post.id }}/remind" target="_blank" rel="noopener"><p><b>No answer yet.</b> <button class="main">Send a reminder on WhatsApp</button></p></form>{% endif %}
+ {% if reminded %}<p class="hint">You have sent a reminder.</p>{% endif %}
+ {% if not late %}<a class="button{{ '' if remind or reminded else ' main' }}" href="{{ whatsapp }}" target="_blank" rel="noopener noreferrer">Send on WhatsApp</a>{% endif %}
  {{ copy("link", "Copy link") }} <a class="button" href="{{ link }}" target="_blank" rel="noopener">Open it</a>
  <form class="inline" method="post" action="/posts/{{ post.id }}/take-back"><button>Take back</button></form>
  <p class="hint">Take it back to fix a mistake. This link then stops working.</p>
@@ -46,8 +58,8 @@
 
 {% if can_write %}
 <form method="post" action="/posts/{{ post.id }}/write" style="margin:18px 0" data-busy="Writing, this can take a minute...">
- <button class="{{ '' if slides else 'main' }}">{{ "Write again" if slides else "Write with AI" }}</button>
- {% if slides or captions.instagram %}<p class="hint">This replaces the text and captions below, including your own changes.</p>{% endif %}
+ <button class="{{ '' if slides else 'main' }}">{{ "Write the next version" if post.status.value == "disapproved" else "Write again" if slides else "Write with AI" }}</button>
+ {% if slides or captions.instagram %}<p class="hint">{% if post.status.value == "disapproved" %}Uses the client's comment, and changes only what they didn't like.{% else %}This replaces the text and captions below, including your own changes.{% endif %}</p>{% endif %}
 </form>
 {% elif post.type and post.type.value == "reel" %}
 <p class="hint">Reels can't be written or uploaded yet.</p>

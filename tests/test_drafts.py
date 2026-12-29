@@ -172,11 +172,14 @@ def test_later_posts_cannot_be_rewritten(client, db, ai, planned, status):
     assert "Write with AI" not in client.get(f"/posts/{planned.id}").text
 
 
-def test_reels_are_not_written(client, db, ai, planned):
+def test_reel(client, db, ai, planned):
     planned.type = PostType.REEL
     db.commit()
-    response = write(client, db, planned)
-    assert response.status_code == 409 and "write Reels yet" in response.text
+    long = GOOD.replace("Brush twice a day.", "Brush " + "very " * 14 + "well.", 1)  # fine on a slide, too long for a scene
+    ai.answers = [long, GOOD]
+    write(client, db, planned)
+    assert "Slide 1 body has 16 words; the limit is 14" in ai.requests[1] and "short Reel" in ai.instructions
+    assert planned.status is PostStatus.PLANNED and len(texts(db)) == 5
 
 
 def test_single_image(client, db, ai, planned):

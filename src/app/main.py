@@ -12,8 +12,10 @@ from app.auth import require_login
 from app.auth import router as auth_router
 from app.businesses import router as businesses_router
 from app.config import settings
+from app.dashboard import router as dashboard_router
 from app.images import router as images_router
 from app.lessons import router as lessons_router
+from app.logins import router as logins_router
 from app.looks import router as looks_router
 from app.photos import router as photos_router
 from app.posts import router as posts_router
@@ -40,6 +42,8 @@ app.include_router(looks_router)
 app.include_router(photos_router)
 app.include_router(lessons_router)
 app.include_router(accounts_router)
+app.include_router(logins_router)
+app.include_router(dashboard_router)
 
 PAGE = """<!doctype html>
 <html><head><meta charset="utf-8"><title>KriyoLabs Social Automation</title>

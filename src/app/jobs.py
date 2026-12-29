@@ -18,8 +18,9 @@ from app.config import settings
 from app.content import (
     ContentError,
     assets_of,
+    file_kind,
+    files_of,
     make_slides,
-    slides_of,
     working_version,
 )
 from app.drafts import TEXT_KINDS, DraftError, is_stuck, refusal, write_draft
@@ -112,7 +113,7 @@ def prepare_post(db: Session, post_id: int) -> None:
 
 
 def make_post(db: Session, post: Post) -> None:
-    if post.drive_folder and not slides_of(post):
+    if post.drive_folder and not files_of(post):
         try:
             for problem in get_photos(db, post.id):
                 log.warning("Post %s: %s", post.id, problem)
@@ -135,11 +136,11 @@ def make_post(db: Session, post: Post) -> None:
         if post.status == PostStatus.PREPARE_FAILED:
             return
 
-    if not slides_of(post):
+    if not files_of(post):
         texts = [tuple(asset.text.split("\n", 1)) for asset in assets_of(post, AssetKind.SLIDE_TEXT)]
         make_slides(db, post.id, texts, {}, set())
     if post.status in WAITING:
-        raise ContentError("The slides are made, but the captions are missing. Add them below.")
+        raise ContentError("The slides or Reel are made, but the captions are missing. Add them below.")
     log.info("Post %s is %s", post.id, post.status)
 
 
@@ -300,7 +301,7 @@ def sync_photos(db: Session) -> None:
 def finalize_approved(db: Session) -> None:
     """Approved posts become ready to publish, if everything the client approved is still there.
 
-    The slides were drawn at full size from the start, so nothing is made again.
+    Slides and Reels were made at full size from the start, so nothing is made again.
     """
     for post_id in db.scalars(select(Post.id).where(Post.status == PostStatus.APPROVED).order_by(Post.id)).all():
         post = locked(db, post_id)
@@ -320,7 +321,7 @@ def missing_for_publishing(post: Post) -> str | None:
         return "This post has no approval from the client."
     if not is_complete(preview_of(post, last.round)):
         return "The approved version is not complete."
-    urls = [asset.file_url for asset in post.assets if asset.version == last.round and asset.kind == AssetKind.SLIDE]
+    urls = [asset.file_url for asset in post.assets if asset.version == last.round and asset.kind == file_kind(post)]
     if any(url.startswith("/media/") and path_of(url) is None for url in urls):
-        return "An approved image is missing from the media folder."
+        return "An approved image or video is missing from the media folder."
     return None

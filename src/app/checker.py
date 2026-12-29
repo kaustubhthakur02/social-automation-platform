@@ -20,7 +20,11 @@ class Limits:
 
 
 # By PostType value. Only these types can be written by the AI
-LIMITS = {"carousel": Limits(), "single": Limits(slides=1, body_words=20)}
+LIMITS = {
+    "carousel": Limits(),
+    "single": Limits(slides=1, body_words=20),
+    "reel": Limits(headline_words=7, body_words=14),  # its slides are the scenes: read in a few seconds
+}
 # By Measure value: the field a client's word limit changes, and the lowest limit that still makes sense
 MEASURED = {
     "slide_headline": ("headline_words", 3),

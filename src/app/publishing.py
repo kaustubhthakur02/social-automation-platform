@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app import buffer, publisher
 from app.approvals import preview_of
 from app.config import settings
+from app.images import path_of
 from app.jobs import locked, missing_for_publishing
 from app.models import (
     AssetKind,
@@ -21,6 +22,7 @@ from app.models import (
     Platform,
     Post,
     PostStatus,
+    PostType,
     Provider,
     Publication,
     PublicationStatus,
@@ -141,6 +143,7 @@ def send(db: Session, publication_id: int) -> None:
         finish(db, publication_id, PublicationStatus.FAILED, str(error))
         return
     platform, provider, account_id = publication.platform, account.provider, account.external_id
+    reel = publication.post.type == PostType.REEL
     publication.provider, publication.account_name = provider, account.name
     publication.status, publication.sent_at = PublicationStatus.SENDING, datetime.now(UTC)
     publication.error = None
@@ -149,7 +152,7 @@ def send(db: Session, publication_id: int) -> None:
     db.commit()  # must be saved before the call
 
     try:
-        sent = call(provider, platform, account_id, urls, caption)
+        sent = call(provider, platform, account_id, urls, caption, reel)
     except Unsure as error:
         finish(db, publication_id, PublicationStatus.UNSURE, str(error))
     except TryAgain as error:
@@ -174,9 +177,9 @@ def what_to_send(publication: Publication) -> tuple[SocialAccount, list[str], st
     if problem:
         raise PublishError(problem)
     version = post.approvals[-1].round
-    urls = preview_of(post, version)["slides"]
+    urls = preview_of(post, version)["reels" if post.type == PostType.REEL else "slides"]
     if not urls:
-        raise PublishError("Reels can't be published yet.")
+        raise PublishError("The approved version has nothing to publish.")
     kind = AssetKind.INSTAGRAM_CAPTION if platform == Platform.INSTAGRAM else AssetKind.FACEBOOK_CAPTION
     caption = next((a.text for a in post.assets if a.version == version and a.kind == kind), None)
     if caption is None:
@@ -184,30 +187,36 @@ def what_to_send(publication: Publication) -> tuple[SocialAccount, list[str], st
     return account, urls, caption
 
 
-def call(provider: Provider, platform: Platform, account_id: str, urls: list[str], caption: str) -> Sent:
+def call(provider: Provider, platform: Platform, account_id: str, urls: list[str], caption: str, reel: bool) -> Sent:
     if provider == Provider.BUFFER:
-        return buffer.publish(account_id, platform, urls, caption)
+        return buffer.publish(account_id, platform, urls, caption, reel)
+    if reel and platform == Platform.FACEBOOK:
+        return publisher.publish_facebook_reel(account_id, path_of(urls[0]).read_bytes(), caption)
     if settings.is_local and any(url.startswith("/") for url in urls):
-        raise PublishError("Meta can't open images on this laptop. Publish from the server.")
+        raise PublishError("Meta can't open files on this laptop. Publish from the server.")
     urls = [settings.public_url.rstrip("/") + url if url.startswith("/") else url for url in urls]
+    if reel:
+        return publisher.publish_instagram_reel(account_id, urls[0], caption)
     publish = publisher.publish_instagram if platform == Platform.INSTAGRAM else publisher.publish_facebook
     return publish(account_id, urls, caption)
 
 
 def follow_up(db: Session, publication_id: int) -> None:
-    """Ask Buffer if a post it accepted is online."""
+    """Ask Buffer, or Facebook for a Reel, if a post it accepted is online."""
     publication = db.get(Publication, publication_id)
     external_id, sent_at = publication.external_id, publication.sent_at
-    db.rollback()  # don't keep the database waiting for Buffer
-    problem = "Buffer has not published it after an hour."
+    ours = publication.provider == Provider.META
+    service = "Facebook" if ours else "Buffer"
+    db.rollback()  # don't keep the database waiting for the answer
+    problem = f"{service} has not published it after an hour."
     try:
-        sent = buffer.check(external_id)
+        sent = publisher.check_facebook_reel(settings.fb_page_id, external_id) if ours else buffer.check(external_id)
     except PublishError as error:
         log.warning("Publication %s: %s", publication_id, error)
-        sent, problem = None, f"We can't see if Buffer has published it. {error}"
+        sent, problem = None, f"We can't see if {service} has published it. {error}"
     except Exception:
         log.exception("Checking publication %s failed", publication_id)
-        sent, problem = None, "We can't see if Buffer has published it. The details are in the worker's log."
+        sent, problem = None, f"We can't see if {service} has published it. The details are in the worker's log."
     if sent and sent.failed:
         finish(db, publication_id, PublicationStatus.FAILED, sent.failed)
     elif sent and sent.online:

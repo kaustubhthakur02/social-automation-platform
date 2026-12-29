@@ -27,6 +27,9 @@
     {"topic": "Dental implants", "notes": "We don't do implants yet, so don't say we do. Explain what they are.", "mention": ["implant"]},
     {"type": "single", "topic": "Change your toothbrush every 3 months", "notes": "", "mention": ["brush"]},
     {"type": "single", "topic": "Closed for Republic Day", "notes": "Closed on 26 January. Open again on 27 January.", "mention": ["26 january"]},
-    {"type": "single", "topic": "Free check-up camp", "notes": "Sunday 10 January, 10 AM to 1 PM, at the clinic", "mention": ["10 january"]}
+    {"type": "single", "topic": "Free check-up camp", "notes": "Sunday 10 January, 10 AM to 1 PM, at the clinic", "mention": ["10 january"]},
+    {"type": "reel", "topic": "3 mistakes people make when brushing", "notes": "", "mention": ["brush"]},
+    {"type": "reel", "topic": "Teeth cleaning", "notes": "Cleaning costs ₹800 this month", "mention": ["800"]},
+    {"type": "reel", "topic": "Does a root canal hurt?", "notes": "Reassure people without promising anything", "mention": ["root canal"]}
   ]
 }

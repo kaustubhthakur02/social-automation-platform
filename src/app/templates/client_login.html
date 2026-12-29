@@ -1,0 +1,27 @@
+{% extends "admin.html" %}
+{% block title %}{{ business.name }}: login{% endblock %}
+{% block content %}
+<div class="narrow">
+<h1>{{ business.name }}: login</h1>
+<p class="hint">With it, the client sees their own calendar, results and posts to approve. Nothing of other clients, and no notes, errors or costs.</p>
+{% if message %}<p class="error" role="alert">{{ message }}</p>{% endif %}
+{% if password %}
+<div class="field"><label for="details">Send this to the client</label>
+<textarea id="details" rows="4" readonly>{{ address }}
+Login name: {{ name }}
+Password: {{ password }}</textarea>
+<p class="error"><b>Copy it now.</b> The password is not shown again.</p></div>
+<p><a class="button" href="/clients/{{ business.id }}/login">Done</a></p>
+{% else %}
+<form method="post">
+ <div class="field"><label for="name">Login name</label>
+ <input id="name" name="name" value="{{ name }}" maxlength="100" autocapitalize="none" autocomplete="off" required>
+ <p class="hint">For example their email address. The password is made for you.</p></div>
+ <button class="main">{{ "Make a new password" if business.login_name else "Make the login" }}</button>
+ {% if business.login_name %}<p class="hint">The old password then stops working.</p>{% endif %}
+</form>
+{% if business.login_name %}<form method="post" action="/clients/{{ business.id }}/login/remove"><p><button>Remove the login</button></p></form>{% endif %}
+{% endif %}
+<p><a href="/clients">Back to clients</a></p>
+</div>
+{% endblock %}

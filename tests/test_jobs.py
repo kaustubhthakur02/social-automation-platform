@@ -92,10 +92,11 @@ def test_only_new_posts_that_can_be_made(db, due):
         due.status = status
         db.commit()
         assert posts_to_prepare(db) == []
-    due.status, due.type = PostStatus.PLANNED, PostType.REEL
-    db.commit()
-    assert posts_to_prepare(db) == []
-    due.type = PostType.CAROUSEL
+    due.status = PostStatus.PLANNED
+    for kind in PostType:
+        due.type = kind
+        db.commit()
+        assert posts_to_prepare(db) == [due.id]
     db.add(Approval(post=due, decision=Decision.DISAPPROVED, decided_at=NOW))
     db.commit()
     assert posts_to_prepare(db) == []
@@ -235,7 +236,7 @@ def test_not_ready_without_its_images_or_approval(db, due, ai):  # noqa: F811
     path_of(assets(db, AssetKind.SLIDE)[0]).unlink()
     finalize_approved(db)
     db.expire_all()
-    assert due.status is PostStatus.APPROVED and "image is missing" in due.error
+    assert due.status is PostStatus.APPROVED and "image or video is missing" in due.error
     due.approvals[0].decision = Decision.DISAPPROVED
     db.commit()
     finalize_approved(db)

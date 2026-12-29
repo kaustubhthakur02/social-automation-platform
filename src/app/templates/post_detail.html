@@ -38,7 +38,7 @@
 {% for p in post.publications %}
 {% set status = p.status.value %}
 <div class="box {{ 'good' if status == 'published' else 'info' }}">
- <b>{{ p.platform.label }}{% if p.account_name %} ({{ p.account_name }}){% endif %}: {{ {"pending": "waiting to be published", "sending": "being published", "processing": "Buffer is publishing it", "published": "published", "failed": "not published", "unsure": "not sure if it is online"}[status] }}</b>
+ {% set service = "Facebook" if p.provider and p.provider.value == "meta" else "Buffer" %}<b>{{ p.platform.label }}{% if p.account_name %} ({{ p.account_name }}){% endif %}: {{ {"pending": "waiting to be published", "sending": "being published", "processing": service ~ " is publishing it", "published": "published", "failed": "not published", "unsure": "not sure if it is online"}[status] }}</b>
  {% if p.link %}<p><a href="{{ p.link }}" target="_blank" rel="noopener noreferrer">Open the post</a></p>{% endif %}
  {% if p.error and status != "published" %}<p class="text">{{ p.error }}</p>{% endif %}
  {% if status == "unsure" %}<p class="error">Look at the account first. If the post is there, don't try again: it would be posted twice.</p>{% endif %}
@@ -51,6 +51,20 @@
  {% endif %}
 </div>
 {% endfor %}
+{% endif %}
+
+{% if numbers %}
+<h2>Numbers</h2>
+<form method="post" action="/posts/{{ post.id }}/numbers">
+<div class="scroll"><table>
+ <tr><th></th>{% for f in number_fields %}<th>{{ f|capitalize }}</th>{% endfor %}</tr>
+ {% for row in numbers %}<tr><th>{{ row.platform.label }}</th>
+ {% for f in number_fields %}<td>{% if row.fetched[f] is not none %}{{ "{:,}".format(row.fetched[f]) }}{% if row.typed[f] is not none %}<input type="hidden" name="{{ row.platform.value }}_{{ f }}" value="{{ row.typed[f] }}">{% endif %}{% else %}<input name="{{ row.platform.value }}_{{ f }}" value="{{ "" if row.typed[f] is none else row.typed[f] }}" inputmode="numeric" style="min-width:64px" aria-label="{{ row.platform.label }} {{ f }}">{% endif %}</td>{% endfor %}</tr>{% endfor %}
+</table></div>
+<p class="hint">Totals since it was published. Fill in the boxes by looking at the post on Instagram and Facebook, and leave empty what you don't know. The numbers without a box are fetched every day.</p>
+{% for row in numbers if row.problem %}<p class="hint text">{{ row.platform.label }}, not fetched: {{ row.problem }}</p>{% endfor %}
+<button>Save numbers</button>
+</form>
 {% endif %}
 
 {% if link %}
@@ -72,7 +86,7 @@
 <div class="box info">
  {% if post.business.accounts and not late %}<b>Published automatically at the posting time</b>
  <p>To {% for account in post.business.accounts %}{% if not loop.first %} and {% endif %}{{ account.platform.label }} ({{ account.name }}){% endfor %}. Don't also schedule it by hand, or it is posted twice.</p>
- {% elif not post.business.accounts %}<p><b>Next:</b> schedule it in Buffer with the images and captions below, or <a href="/clients/{{ post.business_id }}/accounts">connect the client's accounts</a> to publish automatically.</p>
+ {% elif not post.business.accounts %}<p><b>Next:</b> schedule it in Buffer with the {{ "Reel" if is_reel else "images" }} and captions below, or <a href="/clients/{{ post.business_id }}/accounts">connect the client's accounts</a> to publish automatically.</p>
  {% endif %}
  <form class="inline" method="post" action="/posts/{{ post.id }}/posted"><button>I posted or scheduled it by hand</button></form>
  <form class="inline" method="post" action="/posts/{{ post.id }}/stop"><button>Don't publish it</button></form>
@@ -90,8 +104,6 @@
  <button class="{{ '' if slides else 'main' }}">{{ "Write the next version" if post.status.value == "disapproved" else "Write again" if slides else "Write with AI" }}</button>
  {% if slides or captions.instagram %}<p class="hint">{% if post.status.value == "disapproved" %}Uses the client's comment, and changes only what they didn't like.{% else %}This replaces the text and captions below, including your own changes.{% endif %}</p>{% endif %}
 </form>
-{% elif post.type and post.type.value == "reel" %}
-<p class="hint">Reels can't be written or uploaded yet.</p>
 {% endif %}
 
 {% if changeable %}
@@ -104,19 +116,19 @@
 {% else %}
 <form method="post" action="/posts/{{ post.id }}/photos" data-busy="Copying, this can take a minute...">
  <button>{{ "Check Drive again" if post.photos else "Get photos from Drive" }}</button>
- <p class="hint">Folder: {{ post.drive_folder }}.{% if not slides %} The slides use the photos in file name order, after the text is written.{% endif %}</p>
+ <p class="hint">Folder: {{ post.drive_folder }}.{% if not slides %} The {{ "scenes" if is_reel else "slides" }} use the photos in file name order, after the text is written.{% endif %}</p>
 </form>
 {% endif %}
 {% endif %}
 
 {% if slides and changeable %}
-<h2>{{ "Slide" if slides|length == 1 else "Slides" }}</h2>
-<form method="post" action="/posts/{{ post.id }}/slides" enctype="multipart/form-data" data-busy="Making, a few seconds...">
+<h2>{{ "Scenes of the Reel" if is_reel else "Slide" if slides|length == 1 else "Slides" }}</h2>
+<form method="post" action="/posts/{{ post.id }}/slides" enctype="multipart/form-data" data-busy="{{ "Making the video, this can take a few minutes..." if is_reel else "Making, a few seconds..." }}">
  <div class="field">
-  <label for="photos">{{ "Photo" if slides|length == 1 else "Photos for all slides" }}</label>
+  <label for="photos">{{ "Photo" if slides|length == 1 else "Photos for all scenes" if is_reel else "Photos for all slides" }}</label>
   <input id="photos" type="file" name="photos" accept="image/jpeg,image/png,image/webp"{% if slides|length > 1 %} multiple{% endif %}>
   <p class="hint">Any shape, up to {{ max_mb }} MB{% if slides|length > 1 %} each. Used in file name order, and again from the first if there are fewer than {{ slides|length }}{% endif %}. Without a photo, the background is the brand colour.</p>
-  {% if post.photos and slides|length > 1 %}<label><input type="checkbox" name="drive_all" value="1"> Use the Drive photos for all slides, in file name order</label>{% endif %}
+  {% if post.photos and slides|length > 1 %}<label><input type="checkbox" name="drive_all" value="1"> Use the Drive photos for all {{ "scenes" if is_reel else "slides" }}, in file name order</label>{% endif %}
  </div>
  {% for headline, body in slides %}
  {% set n = loop.index %}
@@ -129,34 +141,38 @@
   <label><input type="checkbox" name="no_photo" value="{{ n }}"> Remove this photo</label>{% endif %}
   {% if post.photos %}<div class="field"><label for="drive-{{ n }}">Choose from the Drive photos</label>
   <select id="drive-{{ n }}" name="drive_photo"><option value="">{{ "Keep the photo above" if photos[n] else "None" }}</option>{% for photo in post.photos %}<option value="{{ photo.file_url }}">{{ photo.name }}</option>{% endfor %}</select></div>{% endif %}
-  {% if slides|length > 1 %}<div><label for="photo-{{ n }}">{{ "Another photo" if photos[n] else "Photo" }} for this slide only</label>
+  {% if slides|length > 1 %}<div><label for="photo-{{ n }}">{{ "Another photo" if photos[n] else "Photo" }} for this {{ "scene" if is_reel else "slide" }} only</label>
   <input id="photo-{{ n }}" type="file" name="photo_{{ n }}" accept="image/jpeg,image/png,image/webp"></div>{% endif %}
  </div>
  {% endfor %}
- <button class="{{ '' if images else 'main' }}">{{ ("Make again" if images else "Make the image") if slides|length == 1 else ("Make the slides again" if images else "Make slides") }}</button>
- <p class="hint">This saves the text and photos above, not the captions below. <a href="/clients/{{ post.business_id }}/look">Change the logo or colours</a></p>
+ <button class="{{ '' if images else 'main' }}">{{ ("Make the Reel again" if images else "Make the Reel") if is_reel else ("Make again" if images else "Make the image") if slides|length == 1 else ("Make the slides again" if images else "Make slides") }}</button>
+ <p class="hint">This saves the text and photos above, not the captions below. <a href="/clients/{{ post.business_id }}/look">Change the logo{{ ", colours or music" if is_reel else " or colours" }}</a></p>
 </form>
 {% else %}
 {% for headline, body in slides %}
-{% if loop.first %}<h2>{{ "Text on the image" if slides|length == 1 else "Text on the slides" }}</h2>
+{% if loop.first %}<h2>{{ "Text in the Reel" if is_reel else "Text on the image" if slides|length == 1 else "Text on the slides" }}</h2>
 {% endif %}
 <div class="field"><b>{% if slides|length > 1 %}{{ loop.index }}. {% endif %}{{ headline }}</b><br>{{ body }}</div>
 {% endfor %}
 {% endif %}
 
-{% if images %}
+{% if images and is_reel %}
+<h2>Reel</h2>
+<video src="{{ images[0] }}#t=0.1" controls playsinline preload="metadata" style="width:270px;max-width:100%;border-radius:10px;background:#000;display:block"></video>
+<p><a class="button" href="{{ images[0] }}" download="reel-{{ post.id }}.mp4">Download the Reel</a></p>
+{% elif images %}
 <h2>{{ "Image" if images|length == 1 else "Images" }}</h2>
 <div class="images">{% for url in images %}<a href="{{ url }}" target="_blank" rel="noopener"><img src="{{ url }}" alt="Image {{ loop.index }}"></a>{% endfor %}</div>
 {% endif %}
 
 {% if changeable %}
-<h2>Captions and finished images</h2>
+<h2>{{ "Captions" if is_reel else "Captions and finished images" }}</h2>
 <form method="post" action="/posts/{{ post.id }}/content" enctype="multipart/form-data" data-busy="Saving...">
- <div class="field">
+ {% if not is_reel %}<div class="field">
   <label for="images">Upload {{ "a finished image" if max_images == 1 else "finished images" }} instead (optional)</label>
   <input id="images" type="file" name="images" accept="image/jpeg,image/png,image/webp"{% if max_images > 1 %} multiple{% endif %}>
   <p class="hint">Best size: 1080 x 1350. JPG or PNG, up to {{ max_mb }} MB{% if max_images > 1 %} each, 2 to {{ max_images }} images. They are put in file name order: slide_1, slide_2, slide_3{% endif %}.{% if images %} Leave empty to keep the images above.{% endif %}</p>
- </div>
+ </div>{% endif %}
  <div class="field">
   <label for="instagram">Instagram caption</label>
   <textarea id="instagram" name="instagram" rows="9">{{ captions.instagram }}</textarea>
@@ -166,7 +182,7 @@
   <textarea id="facebook" name="facebook" rows="9">{{ captions.facebook }}</textarea>
   <p class="hint">Leave empty to use the Instagram caption.</p>
  </div>
- <button class="{{ '' if post.status.value == 'prepared' else 'main' }}">Save captions and images</button>
+ <button class="{{ '' if post.status.value == 'prepared' else 'main' }}">{{ "Save captions" if is_reel else "Save captions and images" }}</button>
 </form>
 {% if post.status.value == "prepared" %}
 <div class="box info">

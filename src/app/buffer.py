@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from app.config import settings
 from app.images import path_of
+from app.insights import Numbers
 from app.models import Platform
 from app.publisher import PublishError, Sent, TryAgain, Unsure, request
 
@@ -15,6 +16,7 @@ CHANNEL = "id name displayName service type organizationId isDisconnected isLock
 CREATE_POST = """mutation Publish($input: CreatePostInput!) {
   createPost(input: $input) { ... on PostActionSuccess { post { id } } ... on MutationError { message } }
 }"""
+NUMBERS = "query Numbers($id: PostId!) { post(input: {id: $id}) { metrics { type value } } }"
 CHECK_POST = "query Check($id: PostId!) { post(input: {id: $id}) { status externalLink error { message } } }"
 
 
@@ -77,13 +79,13 @@ def channels() -> list[Channel]:
     return [channel for channel in found if channel]
 
 
-def _upload(url: str, organization_id: str) -> dict:
-    """Give one image to Buffer. The file itself is sent, so it also works from the laptop."""
+def _upload(url: str, organization_id: str, kind: str) -> dict:
+    """Give one image or video to Buffer. The file itself is sent, so it also works from the laptop."""
     path = path_of(url)
     if path is None:
         if url.startswith("https://"):
-            return {"image": {"url": url}}
-        raise PublishError("An image is missing from the media folder.")
+            return {kind: {"url": url}}
+        raise PublishError("An image or video is missing from the media folder.")
 
     def encoded(text: str) -> str:
         return base64.b64encode(text.encode()).decode()
@@ -99,13 +101,13 @@ def _upload(url: str, organization_id: str) -> dict:
     if status == 429:
         raise TryAgain("Buffer: too many uploads.")
     if status == 403:
-        raise PublishError("Buffer refused the image. The API key needs the assets:read and assets:write permissions.")
+        raise PublishError("Buffer refused the file. The API key needs the assets:read and assets:write permissions.")
     if status >= 400 or not data.get("id"):
-        raise PublishError(f"Buffer did not accept an image: {data.get('message') or data.get('error') or status}")
-    return {"image": {"id": data["id"]}}
+        raise PublishError(f"Buffer did not accept the file: {data.get('message') or data.get('error') or status}")
+    return {kind: {"id": data["id"]}}
 
 
-def publish(channel_id: str, platform: Platform, image_urls: list[str], caption: str) -> Sent:
+def publish(channel_id: str, platform: Platform, urls: list[str], caption: str, reel: bool = False) -> Sent:
     """Buffer accepts the post now, and puts it online a little later: ask with check()."""
     query = f"query Channel($id: ChannelId!) {{ channel(input: {{id: $id}}) {{ {CHANNEL} }} }}"
     channel = _channel(_query(query, id=channel_id)["channel"])
@@ -113,11 +115,11 @@ def publish(channel_id: str, platform: Platform, image_urls: list[str], caption:
         raise PublishError(f"This is not a {platform.label} account that Buffer can publish to.")
     if channel.problem:
         raise PublishError(f"{channel.name} {channel.problem}")
-    details = {"type": "post"} | ({"shouldShareToFeed": True} if platform == Platform.INSTAGRAM else {})
+    details = {"type": "reel" if reel else "post"} | ({"shouldShareToFeed": True} if platform == Platform.INSTAGRAM else {})
     post = {
         "channelId": channel_id,
         "text": caption,
-        "assets": [_upload(url, channel.organization_id) for url in image_urls],
+        "assets": [_upload(url, channel.organization_id, "video" if reel else "image") for url in urls],
         "metadata": {platform.value: details},
         "schedulingType": "automatic",
         "mode": "shareNow",
@@ -136,3 +138,23 @@ def check(post_id: str) -> Sent:
     if post["status"] == "error":
         failed = f"Buffer: {(post['error'] or {}).get('message') or 'it could not publish this post.'}"
     return Sent(post_id, link if str(link).startswith("https://") else None, post["status"] == "sent", failed)
+
+
+def numbers(post_id: str) -> tuple[Numbers, str | None]:
+    """https://developers.buffer.com/guides/post-metrics.html. Buffer updates them once a day, for 30 days."""
+    metrics = _query(NUMBERS, id=post_id)["post"]["metrics"]
+    if not metrics:
+        return Numbers(), "Buffer has no numbers for it yet. They can take a day."
+    found = {metric["type"]: round(metric["value"]) for metric in metrics}
+    result = Numbers(
+        reach=found.get("reach"),
+        views=found.get("views") or found.get("impressions"),
+        likes=found.get("reactions"),
+        comments=found.get("comments"),
+        shares=found.get("shares"),
+        saves=found.get("saves"),
+    )
+    # Buffer also says 0 when the platform didn't tell. Nobody can like a post that nobody saw
+    if any(found.values()):
+        result.reach, result.views = result.reach or None, result.views or None
+    return result, None

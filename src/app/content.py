@@ -1,4 +1,4 @@
-"""The finished content of a post: captions, and images drawn by us or uploaded, before asking for approval."""
+"""The finished content of a post before asking for approval: captions, and images or a Reel."""
 
 import re
 from pathlib import Path
@@ -8,7 +8,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.approvals import is_complete, preview_of
-from app.images import path_of, save
+from app.images import new_file, path_of, save
 from app.models import (
     AssetKind,
     Business,
@@ -17,6 +17,7 @@ from app.models import (
     PostStatus,
     PostType,
 )
+from app.reels import make_reel
 from app.slides import Look, SlideError, draw_slides
 
 CHANGEABLE = {
@@ -26,7 +27,7 @@ CHANGEABLE = {
     PostStatus.PREPARED,
     PostStatus.DISAPPROVED,
 }
-MAX_IMAGES = {PostType.SINGLE: 1, PostType.CAROUSEL: 10}
+MAX_IMAGES = {PostType.SINGLE: 1, PostType.CAROUSEL: 10}  # also the types with images
 MIN_IMAGES = {PostType.SINGLE: 1, PostType.CAROUSEL: 2}
 MAX_CAPTION = {"Instagram": 2200, "Facebook": 5000}
 MAX_HASHTAGS = 30  # Instagram's limit
@@ -82,21 +83,26 @@ def check_caption(name: str, caption: str) -> None:
         raise ContentError(f"The {name} caption has more than {MAX_HASHTAGS} hashtags.")
 
 
-def slides_of(post: Post) -> list[GeneratedAsset]:
-    """The finished images. Slides we drew don't count once their text has changed."""
-    slides = assets_of(post, AssetKind.SLIDE)
-    if slides and slides[0].drawn:
-        version = slides[0].version
+def file_kind(post: Post) -> AssetKind:
+    """What is published: images or a video."""
+    return AssetKind.REEL if post.type == PostType.REEL else AssetKind.SLIDE
+
+
+def files_of(post: Post) -> list[GeneratedAsset]:
+    """The finished images, or the Reel. What we made doesn't count once its text has changed."""
+    files = assets_of(post, file_kind(post))
+    if files and files[0].drawn:
+        version = files[0].version
         drawn_text = [a.text for a in post.assets if a.version == version and a.kind == AssetKind.SLIDE_TEXT]
         if drawn_text != [a.text for a in assets_of(post, AssetKind.SLIDE_TEXT)]:
             return []
-    return slides
+    return files
 
 
 def photos_of(post: Post) -> dict[int, str]:
     """The photo behind each slide, by slide number. A slide without one isn't in it."""
     version = working_version(post)
-    if any(asset.version == version and asset.kind == AssetKind.SLIDE for asset in post.assets):
+    if any(asset.version == version and asset.kind == file_kind(post) for asset in post.assets):
         # Its slides are made, so a missing photo was left out on purpose
         found = [a for a in post.assets if a.version == version and a.kind == AssetKind.PHOTO]
     else:
@@ -112,7 +118,7 @@ def spread(urls: list[str], count: int) -> dict[int, str]:
 def photos_to_draw(post: Post, count: int) -> dict[int, str]:
     """The photos for the next slides: the chosen ones, or the ones from Drive if nothing was made or chosen yet."""
     chosen = photos_of(post)
-    if chosen or any(slide.drawn for slide in assets_of(post, AssetKind.SLIDE)):
+    if chosen or any(file.drawn for file in assets_of(post, file_kind(post))):
         return chosen
     return spread([photo.file_url for photo in post.photos], count)
 
@@ -124,15 +130,15 @@ def changeable_post(db: Session, post_id: int) -> Post:
         raise ContentError("Post not found.")
     if post.status not in CHANGEABLE:
         raise ContentError("This post can't be changed now.")
-    if post.type not in MAX_IMAGES:
-        raise ContentError("Reels can't be made yet.")
+    if post.type is None:
+        raise ContentError("Choose the post's type first.")
     return post
 
 
 def save_version(db: Session, post: Post, changes: dict[AssetKind, list[dict]]) -> None:
     """Replace these kinds in the working version. The other kinds stay, or are copied from the last version."""
     rows = {
-        AssetKind.SLIDE: [{"position": a.position, "file_url": a.file_url, "drawn": a.drawn} for a in slides_of(post)],
+        file_kind(post): [{"position": a.position, "file_url": a.file_url, "drawn": a.drawn} for a in files_of(post)],
         AssetKind.PHOTO: [{"position": n, "file_url": url} for n, url in photos_of(post).items()],
     }
     for kind in (AssetKind.SLIDE_TEXT, AssetKind.INSTAGRAM_CAPTION, AssetKind.FACEBOOK_CAPTION):
@@ -158,11 +164,15 @@ def save_content(db: Session, post_id: int, instagram: str, facebook: str, image
     for name, text in captions.items():
         check_caption(name, text)
 
-    count = len(image_urls or slides_of(post))
-    low, high = MIN_IMAGES[post.type], MAX_IMAGES[post.type]
-    if count and not low <= count <= high:
-        needed = "exactly 1 image" if high == 1 else f"{low} to {high} images"
-        raise ContentError(f"A {post.type.label.lower()} post needs {needed}, not {count}.")
+    if post.type not in MAX_IMAGES:
+        if image_urls:
+            raise ContentError("A Reel is a video, so it can't use finished images. Choose photos for its scenes instead.")
+    else:
+        count = len(image_urls or files_of(post))
+        low, high = MIN_IMAGES[post.type], MAX_IMAGES[post.type]
+        if count and not low <= count <= high:
+            needed = "exactly 1 image" if high == 1 else f"{low} to {high} images"
+            raise ContentError(f"A {post.type.label.lower()} post needs {needed}, not {count}.")
 
     changes = {
         kind: [{"text": captions[name]}] if captions[name] else []
@@ -198,28 +208,37 @@ def open_image(path: Path) -> Image.Image:
 def make_slides(
     db: Session, post_id: int, texts: list[tuple[str, str]], new_photos: dict[int, str], without_photo: set[int]
 ) -> Post:
-    """Draw every slide from these texts and photos, and save the lot. Slides not named keep their photo."""
+    """Draw every slide, or make the Reel, from these texts and photos, and save the lot. Slides not named keep their photo.
+
+    A Reel takes up to a few minutes, and the post stays locked meanwhile, so it can't change under it.
+    """
     post = changeable_post(db, post_id)
     if not texts or len(texts) != len(assets_of(post, AssetKind.SLIDE_TEXT)):
         raise ContentError("The slide text has changed since you opened this page. Reload it and try again.")
     texts = [(" ".join(headline.split()), " ".join(body.split())) for headline, body in texts]
 
     urls = {n: url for n, url in (photos_to_draw(post, len(texts)) | new_photos).items() if n <= len(texts) and n not in without_photo}
-    photos = []
+    paths = []
     for number in range(1, len(texts) + 1):
         path = path_of(urls.get(number))
         if number in urls and path is None:
             raise ContentError(f"The photo of slide {number} is missing. Choose it again.")
-        photos.append(open_image(path) if path else None)
+        paths.append(path)
+    look = look_of(post.business)
     try:
-        slides = draw_slides(texts, look_of(post.business), photos)
+        if post.type == PostType.REEL:
+            video, url = new_file("mp4")
+            make_reel(texts, look, paths, path_of(post.business.brand_profile.music), video)
+            made = [url]
+        else:
+            made = [save(slide) for slide in draw_slides(texts, look, [open_image(path) if path else None for path in paths])]
     except SlideError as error:
         raise ContentError(str(error)) from error
 
     changes = {
         AssetKind.SLIDE_TEXT: [{"position": n, "text": f"{h}\n{b}"} for n, (h, b) in enumerate(texts, start=1)],
         AssetKind.PHOTO: [{"position": n, "file_url": url} for n, url in urls.items()],
-        AssetKind.SLIDE: [{"position": n, "file_url": save(s), "drawn": True} for n, s in enumerate(slides, start=1)],
+        file_kind(post): [{"position": n, "file_url": url, "drawn": True} for n, url in enumerate(made, start=1)],
     }
     save_version(db, post, changes)
     return post

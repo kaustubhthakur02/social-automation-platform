@@ -6,7 +6,7 @@
 <title>{% block title %}{% endblock %} - KriyoLabs</title>
 <style>
  body{font-family:system-ui,sans-serif;max-width:920px;margin:0 auto;padding:16px 16px 48px;color:#222;line-height:1.45}
- nav{display:flex;gap:18px;align-items:center;border-bottom:1px solid #ddd;padding-bottom:12px;margin-bottom:20px}
+ nav{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;border-bottom:1px solid #ddd;padding-bottom:12px;margin-bottom:20px}
  nav form{margin-left:auto} a{color:#1d4ed8}
  h1{font-size:1.5rem;margin:0}
  .top{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;margin-bottom:16px}
@@ -21,10 +21,13 @@
  .scroll{overflow-x:auto} table{width:100%;border-collapse:collapse}
  th,td{text-align:left;padding:10px 8px;border-bottom:1px solid #e5e7eb;vertical-align:top}
  .tag{background:#eef2f7;border-radius:6px;padding:2px 8px;white-space:nowrap}
+ .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:18px 0}
+ .tile{border:1px solid #ddd;border-radius:10px;padding:14px} .tile b{display:block;font-size:1.6rem;line-height:1.2}
+ .number{text-align:right;white-space:nowrap}
 </style>
 </head>
 <body>
-<nav><a href="/posts">Posts</a><a href="/clients">Clients</a><a href="/">Publish by hand</a><form method="post" action="/logout"><button>Log out</button></form></nav>
+<nav>{% block nav %}<a href="/posts">Posts</a><a href="/calendar">Calendar</a><a href="/clients">Clients</a><a href="/">Publish by hand</a>{% endblock %}<form method="post" action="/logout"><button>Log out</button></form></nav>
 {% block content %}{% endblock %}
 </body>
 </html>

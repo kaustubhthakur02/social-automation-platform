@@ -1,0 +1,51 @@
+{% extends base %}
+{% from "numbers.html" import number, tile, bars, bar_style %}
+{% block title %}Results{% endblock %}
+{% block content %}
+{{ bar_style() }}
+<style>.choose a{margin-right:12px} .choose b{margin-right:12px} h2{margin-top:32px}</style>
+<h1>{{ business.name ~ ": results" if admin else "Results" }}</h1>
+<p class="choose">Posts of the last {% for days, name in periods.items() %}{% if days == period %}<b>{{ name }}</b>{% else %}<a href="?days={{ days }}&by={{ measure }}">{{ name }}</a>{% endif %}{% endfor %}</p>
+{% if found %}
+<div class="tiles">{{ tile("Posts published", found|length) }}{{ tile("People reached", reach) }}{{ tile("Likes, comments, shares and saves", interactions) }}</div>
+
+<h2>Best topics</h2>
+<p class="choose">Best by {% for m, name in measures.items() %}{% if m == measure %}<b>{{ name|lower }}</b>{% else %}<a href="?days={{ period }}&by={{ m }}">{{ name|lower }}</a>{% endif %}{% endfor %}</p>
+{{ bars("Topic", topics, measure, measures) }}
+<p class="hint">The average for one post, Instagram and Facebook together. Someone who saw a post on both counts twice. A dash means that we don't know the number.</p>
+
+{% if tables %}
+<h2>What works best</h2>
+{% if found|length < 10 %}<p class="hint">There are only {{ found|length }} posts so far, so this can still change a lot.</p>{% endif %}
+{% for title, groups in tables %}{{ bars(title, groups, measure, measures) }}<br>{% endfor %}
+{% endif %}
+
+<h2>Each post</h2>
+<div class="scroll"><table>
+<tr><th>Date</th><th>Topic</th><th class="number">Reached</th><th class="number">Likes</th><th class="number">Comments</th><th class="number">Shares</th><th class="number">Saves</th></tr>
+{% for r in found %}<tr>
+ <td>{{ r.when.strftime("%-d %b, %-I:%M %p") }}</td>
+ <td>{% if admin %}<a href="/posts/{{ r.post.id }}">{{ r.post.topic }}</a>{% else %}{{ r.post.topic }}{% endif %}<br>
+ <span class="hint">{{ r.post.type.label }}{% for p in r.post.publications if p.link and p.status.value == "published" %}, <a href="{{ p.link }}" target="_blank" rel="noopener noreferrer">open on {{ p.platform.label }}</a>{% endfor %}</span>
+ {% if admin and not r.platforms %}<br><a href="/posts/{{ r.post.id }}">No numbers yet: type them</a>{% endif %}</td>
+ {% for f in ("reach", "likes", "comments", "shares", "saves") %}{% set known = r.platforms.values()|map(attribute=f)|reject("none")|list %}<td class="number">{{ number(known|sum if known else none) }}</td>{% endfor %}
+</tr>{% endfor %}
+</table></div>
+{% else %}<p>No posts were published in this time.</p>{% endif %}
+
+{% if ideas %}
+<h2>Ideas for the next posts</h2>
+<ul>{% for idea in ideas %}<li><b>{{ idea.topic }}</b>. <span class="hint">{{ idea.why }}</span>{% if admin %} <a href="/posts/new?business_id={{ business.id }}&topic={{ idea.topic|urlencode }}">Plan it</a>{% endif %}</li>{% endfor %}</ul>
+{% endif %}
+
+{% if months or lessons %}<h2>{{ "What we learned" if admin else "What we learned from your answers" }}</h2>{% endif %}
+{% if months %}
+<div class="scroll"><table>
+<tr><th>Month</th><th class="number">Posts answered</th><th class="number">Approved at the first try</th><th class="number">Versions per post</th></tr>
+{% for m in months %}<tr><td>{{ m.name }}</td><td class="number">{{ m.posts }}</td><td class="number">{{ m.first_try }}%</td><td class="number">{{ "%.1f"|format(m.versions) }}</td></tr>{% endfor %}
+</table></div>
+{% endif %}
+{% if lessons %}<p>We follow {{ "these" if lessons|length > 1 else "this" }} in every new post:</p>
+<ul>{% for lesson in lessons %}<li>{{ lesson.text }}</li>{% endfor %}</ul>
+{% if admin %}<p><a href="/clients/{{ business.id }}/lessons">Change the lessons</a></p>{% endif %}{% endif %}
+{% endblock %}

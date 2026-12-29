@@ -180,11 +180,12 @@ def test_caption_limits(client, db, planned, caption, message):
     assert message in save(client, db, planned, two(), instagram=caption).text
 
 
-def test_reels_are_refused(client, db, planned):
+def test_a_reel_does_not_take_finished_images(client, db, planned):
     planned.type = PostType.REEL
     db.commit()
-    assert save(client, db, planned, two()).status_code == 422
-    assert "yet" in client.get(f"/posts/{planned.id}").text
+    response = save(client, db, planned, two())
+    assert response.status_code == 422 and "A Reel is a video" in response.text
+    assert "finished images" not in client.get(f"/posts/{planned.id}").text
 
 
 def test_changing_the_time_keeps_the_images(client, db, planned):

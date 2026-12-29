@@ -140,7 +140,7 @@ def save_draft(db: Session, post: Post, post_text: PostText, rules: Rules) -> No
     kept = kept_texts(post, len(post_text.slides))
     clear(db, post, *TEXT_KINDS)
     version = working_version(post)
-    # Slides drawn from the old text are wrong now. Uploaded images and the photos stay
+    # Slides or a Reel made from the old text are wrong now. Uploaded images and the photos stay
     db.execute(
         delete(GeneratedAsset).where(
             GeneratedAsset.post_id == post.id, GeneratedAsset.version == version, GeneratedAsset.drawn
@@ -166,7 +166,7 @@ def start(db: Session, post_id: int) -> Post:
     if post is None:
         raise DraftError("Post not found.")
     if post.type not in LIMITS:
-        raise DraftError("The AI can't write Reels yet.")
+        raise DraftError("Choose the post's type first.")
     if not can_write(post):
         raise DraftError("This post is already being made.")
     check_ai_limit(db, post.business)

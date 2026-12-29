@@ -1,4 +1,4 @@
-"""Images: checks uploads, turns them into what Instagram accepts, stores them, and serves them.
+"""Images: checks uploads, turns them into what Instagram accepts, stores them, and serves them. Also stores Reels and music.
 
 They live in the media folder and are public, because approvers and Meta open them without a login.
 Their long random names can't be guessed.
@@ -28,7 +28,8 @@ PHOTO_SIZE = (2700, 2700)  # twice the height of a slide: enough to crop from
 MIN_PHOTO = 600
 LOGO_SIZE = 800
 MAX_PIXELS = 40_000_000  # a small file can unpack to a huge image and fill the memory
-NAME = re.compile(r"[0-9a-f]{32}\.(jpg|png)")
+MEDIA_TYPES = {"jpg": "image/jpeg", "png": "image/png", "mp4": "video/mp4", "m4a": "audio/mp4"}
+NAME = re.compile(rf"[0-9a-f]{{32}}\.({'|'.join(MEDIA_TYPES)})")
 
 
 class ImageError(Exception):
@@ -105,14 +106,20 @@ def store(files: list[tuple[str, bytes]]) -> list[str]:
     return [save(image) for image in images]
 
 
-def save(image: Image.Image, format: str = "JPEG") -> str:
-    """Write a new file and return its address. Details hidden in a photo, such as where it was taken, are not copied."""
+def new_file(ending: str) -> tuple[Path, str]:
+    """Where to write a new file, and its address."""
     folder = Path(settings.media_dir)
     folder.mkdir(exist_ok=True)
-    name = f"{secrets.token_hex(16)}.{'jpg' if format == 'JPEG' else 'png'}"
+    name = f"{secrets.token_hex(16)}.{ending}"
+    return folder / name, f"/media/{name}"
+
+
+def save(image: Image.Image, format: str = "JPEG") -> str:
+    """Write a new file and return its address. Details hidden in a photo, such as where it was taken, are not copied."""
+    path, url = new_file("jpg" if format == "JPEG" else "png")
     options = {"quality": 92} if format == "JPEG" else {"optimize": True}
-    image.save(folder / name, format, icc_profile=image.info.get("icc_profile"), **options)
-    return f"/media/{name}"
+    image.save(path, format, icc_profile=image.info.get("icc_profile"), **options)
+    return url
 
 
 def store_photo(filename: str, data: bytes) -> str:
@@ -165,4 +172,4 @@ def media(name: str):
         "X-Content-Type-Options": "nosniff",
         "X-Robots-Tag": "noindex",
     }
-    return FileResponse(path, media_type="image/png" if path.suffix == ".png" else "image/jpeg", headers=headers)
+    return FileResponse(path, media_type=MEDIA_TYPES[path.suffix[1:]], headers=headers)

@@ -13,7 +13,7 @@
 <style>.box{border:1px solid #ddd;border-radius:10px;padding:14px;margin:14px 0}</style>
 <div class="narrow">
 <h1>{{ business.name }}: lessons</h1>
-<p class="hint">What this client's answers taught us. New lessons are added by themselves after a client's comment. They are never used for another client.</p>
+<p class="hint">What this client's answers taught us. New lessons are added by themselves after a client's comment. They are never used for another client. The client can read them in their own login.</p>
 {% if message %}<p class="error" role="alert">{{ message }}</p>{% endif %}
 <h2>The AI follows these in every new post</h2>
 {% for lesson in for_ai %}{{ row(lesson) }}{% else %}<p>None yet.</p>{% endfor %}

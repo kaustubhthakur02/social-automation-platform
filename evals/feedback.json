@@ -190,6 +190,8 @@
         "measure": "slide_text"
       },
       "lessons": {}
-    }
+    },
+    {"reel": true, "comment": "Change the music", "approved": false, "expect": {"slides": [], "captions": false, "photos": [], "for_person": true}, "lessons": {}},
+    {"reel": true, "comment": "It goes too fast, I can't read the third one", "approved": false, "expect": {"captions": false, "photos": []}, "lessons": {}}
   ]
 }

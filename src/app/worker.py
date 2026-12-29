@@ -9,7 +9,7 @@ Run only one: a second --beat would start every job twice.
 from celery import Celery
 from celery.schedules import crontab
 
-from app import jobs, publishing
+from app import jobs, publishing, tracking
 from app.config import settings
 from app.database import SessionLocal
 
@@ -41,6 +41,12 @@ app.conf.update(
             "task": "publish_due",
             "schedule": crontab(minute="*/5"),
             "options": {"expires": 4 * MINUTE},
+        },
+        # Once a day is enough; the later runs only do what failed or was missed
+        "fetch-numbers": {
+            "task": "fetch_numbers",
+            "schedule": crontab(minute="35", hour="2,8,14,20"),
+            "options": {"expires": 60 * MINUTE},
         },
     },
 )
@@ -87,3 +93,9 @@ def publish_due() -> None:
     with SessionLocal() as db:
         jobs.finalize_approved(db)  # first, for a post approved just before its posting time
         publishing.publish_due(db)
+
+
+@app.task(name="fetch_numbers")
+def fetch_numbers() -> None:
+    with SessionLocal() as db:
+        tracking.fetch_numbers(db)

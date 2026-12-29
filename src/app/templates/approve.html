@@ -46,7 +46,7 @@ You said: {{ approval.reason }}</div>
 
 {% if slides %}<div class="slides" tabindex="0" aria-label="Slides">{% for url in slides %}<img src="{{ url }}" alt="Slide {{ loop.index }} of {{ slides|length }}">{% endfor %}</div>
 {% if slides|length > 1 %}<p class="muted">{{ slides|length }} slides. Swipe to see them all.</p>{% endif %}{% endif %}
-{% for url in reels %}<video src="{{ url }}" controls playsinline preload="metadata"></video>{% endfor %}
+{% for url in reels %}<video src="{{ url }}#t=0.1" controls playsinline preload="metadata"></video>{% endfor %}
 {% for title, text in captions %}
 <h2>{{ title }}</h2>
 <p class="caption">{{ text }}</p>

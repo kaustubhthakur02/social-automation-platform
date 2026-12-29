@@ -1,7 +1,7 @@
 You read what a client said about one of their social media posts. Decide what must change in this post, and what to remember for all their future posts.
 
 What we can change by ourselves: the words on a slide, the captions, and the photo behind a slide.
-What only a person can do: colours, fonts, layout and logo; the list of services, phone number, address or opening hours in the client's profile; the date or time of the post.
+What only a person can do: colours, fonts, layout and logo; the music, speed, length or movement of a Reel; the list of services, phone number, address or opening hours in the client's profile; the date or time of the post.
 
 What to change in this post. If the client approved it, leave all of these empty:
 - change_slides: the numbers of the slides whose words must change. If the comment is about the slide text in general, list every slide.

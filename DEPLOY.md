@@ -59,6 +59,8 @@ git pull
 docker compose up -d --build
 ```
 
+The first build with Reels downloads FFmpeg, about 500 MB: check with `df -h /` that there is room.
+
 After changing `.env`, run `docker compose up -d` again. `restart` does not read it.
 
 ## Google Drive
@@ -93,7 +95,7 @@ until Meta has approved our app.
 1. In Buffer, connect the client's Instagram and Facebook Page. Instagram must be a professional account
    (Business or Creator): Buffer can't publish to personal ones by itself.
 2. On https://publish.buffer.com/settings/api, create an API key with these permissions: read and write
-   posts, read the account, and read and write assets.
+   posts, read the account, read insights, and read and write assets.
 3. Put it in the server's `.env` as `BUFFER_API_KEY=...` and run `docker compose up -d`.
 4. Open Clients > Connect Instagram and Facebook, and choose the accounts. Look at the approved posts listed
    there first: any that are already scheduled in Buffer by hand would be posted twice.
@@ -101,12 +103,24 @@ until Meta has approved our app.
 When something can't be published, the post is in "Needs you" on the Posts page. "Not sure if it is online"
 means the connection broke at the last moment: look at the account before you publish it again.
 
+## Numbers and client logins
+
+The worker fetches the numbers of each post once a day, for 30 days after it is published. Buffer needs a
+day before it has any. What can't be fetched is explained on the post page, under "Numbers", where you can
+type it instead. Posts published by hand always need typing.
+
+Our Meta app gives reach only after App Review approves `instagram_manage_insights`, `read_insights` and
+`pages_read_user_content`. They were not in the first request.
+
+Clients > Make a client login gives the client a name and a password for their own calendar and results. The
+password is shown once; make a new one if it is lost.
+
 ## Everyday
 
 ```bash
 docker compose ps                                     # is it running
 docker compose logs -f api                            # app logs, Ctrl+C to stop viewing
-docker compose logs -f worker                         # background jobs: photos, writing, slides, publishing
+docker compose logs -f worker                         # background jobs: photos, writing, slides, Reels, publishing
 docker compose stop worker                            # pause them; "docker compose up -d" starts them again
 docker compose exec api python scripts/sample_post.py # made-up post, prints an approve link
 ```

@@ -1,0 +1,6 @@
+Task: write the on-screen text of a short Reel (a vertical video) for Instagram and Facebook: {{ limits.slides }} scenes. Each slide in your answer is one scene. It is on the screen for only a few seconds and there is no voice, so it must be understood at one glance.
+- Scene 1: a hook that makes people stop scrolling: something the reader feels, wonders or gets wrong. Don't write "watch" or "swipe".
+- Scenes 2 to {{ limits.slides - 1 }}: one useful, practical point each. No point is repeated.
+- Scene {{ limits.slides }}: a call to action{% if closing_line %} that uses the closing line{% endif %}.
+- Every headline: at most {{ limits.headline_words }} words. Every body: one short sentence of at most {{ limits.body_words }} words.
+{% include "captions.txt" %}

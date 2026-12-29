@@ -1,0 +1,26 @@
+{% extends base %}
+{% from "numbers.html" import tile, bars, bar_style %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+{{ bar_style() }}
+<style>.ask{border:1px solid #ddd;border-radius:10px;padding:14px;margin:12px 0;display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center} h2{margin-top:32px}</style>
+<h1>Overview</h1>
+{% if waiting %}
+<h2>Waiting for your approval ({{ waiting|length }})</h2>
+{% for row in waiting %}<div class="ask"><div><b>{{ row.post.topic }}</b><br><span class="hint">Planned for {{ row.when.strftime("%A %-d %B, %-I:%M %p") }}. It is published only if you approve it.</span></div><a class="button main" href="{{ row.link }}">Look at it</a></div>{% endfor %}
+{% endif %}
+<h2>The last 30 days</h2>
+<div class="tiles">{{ tile("Posts published", found|length) }}{{ tile("People reached", reach) }}{{ tile("Likes, comments, shares and saves", interactions) }}</div>
+{% if best %}
+<h2>Your best topics</h2>
+{{ bars("Topic", best, measure, measures) }}
+<p class="hint">The average for one post, in the last 3 months. <a href="/my/results">All results</a></p>
+{% endif %}
+<h2>Coming next</h2>
+{% if next %}
+<div class="scroll"><table>
+{% for row in next %}<tr><td>{{ row.when.strftime("%a %-d %b, %-I:%M %p") }}</td><td>{{ row.post.topic }}</td><td><span class="tag">{{ row.label }}</span></td></tr>{% endfor %}
+</table></div>
+<p><a href="/my/calendar">Open the calendar</a></p>
+{% else %}<p>Nothing else is planned yet.</p>{% endif %}
+{% endblock %}

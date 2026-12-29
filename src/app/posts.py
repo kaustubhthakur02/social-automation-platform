@@ -1,4 +1,4 @@
-"""Admin pages to plan posts, write them with the AI, make the slides and ask for approval. The login protects them."""
+"""Admin pages to plan posts, write them with the AI, make the slides or Reel and ask for approval. The login protects them."""
 
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated
@@ -25,11 +25,12 @@ from app.content import (
     ContentError,
     assets_of,
     clear,
+    file_kind,
+    files_of,
     make_slides,
     photos_to_draw,
     save_content,
     set_status,
-    slides_of,
     spread,
 )
 from app.database import get_db
@@ -44,15 +45,18 @@ from app.images import (
     store,
     store_photo,
 )
+from app.insights import FIELDS, Numbers
 from app.jobs import is_automatic, is_due, is_remake_due, prepare_from
 from app.models import (
     MAX_ROUNDS,
     AssetKind,
     Business,
     MediaAsset,
+    Platform,
     Post,
     PostStatus,
     PostType,
+    PublicationStatus,
     UsageRecord,
 )
 from app.photos import get_photos
@@ -67,6 +71,7 @@ from app.publishing import (
     try_again,
 )
 from app.templating import templates
+from app.tracking import newest, save_typed
 
 router = APIRouter(prefix="/posts", include_in_schema=False, default_response_class=HTMLResponse)
 Db = Annotated[Session, Depends(get_db)]
@@ -210,8 +215,8 @@ def list_posts(request: Request, db: Db, business_id: str = ""):
 
 
 @router.get("/new")
-def new_post(request: Request, db: Db, business_id: str = ""):
-    return show_form(request, db, {"business_id": business_id})
+def new_post(request: Request, db: Db, business_id: str = "", topic: str = ""):
+    return show_form(request, db, {"business_id": business_id, "topic": topic[: MAX_LENGTH["topic"]]})
 
 
 @router.post("/new")
@@ -263,6 +268,27 @@ def update_post(post_id: int, request: Request, db: Db, form: FormData):
     return RedirectResponse(f"/posts?business_id={post.business_id}", status_code=303)
 
 
+def is_online(post: Post) -> bool:
+    if post.scheduled_at is None or post.scheduled_at > datetime.now(UTC):
+        return False
+    return post.status == PostStatus.PUBLISHED or any(p.status == PublicationStatus.PUBLISHED for p in post.publications)
+
+
+def numbers_form(db: Session, post: Post) -> list[dict]:
+    """For each platform: what we fetched, and what a person typed."""
+    saved = newest(db, [post.id])
+    problems = {p.platform: p.track_error for p in post.publications}
+    return [
+        {
+            "platform": platform,
+            "fetched": saved.get((post.id, platform, False)) or Numbers(),
+            "typed": saved.get((post.id, platform, True)) or Numbers(),
+            "problem": problems.get(platform),
+        }
+        for platform in Platform
+    ]
+
+
 def show_post(
     request: Request, db: Session, post_id: int, message: str = "", status_code: int = 200, typed: dict | None = None
 ):
@@ -278,7 +304,7 @@ def show_post(
     def content(kind: AssetKind) -> list:
         # Once we have asked, show exactly the version we asked about
         if post.status in EDITABLE or not post.approvals:
-            return slides_of(post) if kind == AssetKind.SLIDE else assets_of(post, kind)
+            return files_of(post) if kind == file_kind(post) else assets_of(post, kind)
         return [a for a in post.assets if a.kind == kind and a.version == post.approvals[-1].round]
 
     captions = {
@@ -296,9 +322,10 @@ def show_post(
         "due": is_due(post),
         "made_on": prepare_from(post) if post.scheduled_at else None,
         "editable": post.status in EDITABLE,
-        "changeable": post.status in CHANGEABLE and post.type in MAX_IMAGES,
+        "changeable": post.status in CHANGEABLE and post.type is not None,
         "slides": slides,
-        "images": [a.file_url for a in content(AssetKind.SLIDE)],
+        "is_reel": post.type == PostType.REEL,
+        "images": [a.file_url for a in content(file_kind(post))],  # or the Reel
         "photos": photos_to_draw(post, len(slides)),
         "captions": captions,
         "max_images": MAX_IMAGES.get(post.type),
@@ -307,6 +334,8 @@ def show_post(
         "max_rounds": MAX_ROUNDS,
         "lessons": lessons_from(db, post),
         "remaking": bool(no and not post.error and (is_remake_due(post) or (no.changes is None and not late and can_write(post)))),
+        "numbers": numbers_form(db, post) if is_online(post) else None,
+        "number_fields": FIELDS,
         "approved": post.status in BY_HAND,
         "stopped": can_resume(post),
         "no_answer": post.status == PostStatus.SKIPPED and last is not None and last.decision is None,
@@ -494,3 +523,26 @@ def publish_again(post_id: int, publication_id: int, request: Request, db: Db):
 @router.post("/{post_id}/publications/{publication_id}/online")
 def publication_is_online(post_id: int, publication_id: int, request: Request, db: Db, link: Field = ""):
     return publishing_action(request, db, post_id, mark_online, publication_id, link)
+
+
+async def typed_numbers(request: Request) -> dict[str, str]:
+    form = await request.form()
+    names = [f"{platform}_{field}" for platform in Platform for field in FIELDS]
+    return {name: value.strip() for name in names if isinstance(value := form.get(name), str) and value.strip()}
+
+
+@router.post("/{post_id}/numbers")
+def update_numbers(post_id: int, request: Request, db: Db, typed: Annotated[dict[str, str], Depends(typed_numbers)]):
+    """For the numbers that we can't fetch, copied by a person from Instagram or Facebook."""
+    post = db.scalar(select(Post).where(Post.id == post_id).with_for_update())
+    if post is None or not is_online(post):
+        db.rollback()
+        return show_post(request, db, post_id, "This post isn't online yet, so it has no numbers.", 409)
+    numbers = {name: parse_id(value.replace(",", "")) for name, value in typed.items()}
+    if None in numbers.values():
+        db.rollback()
+        return show_post(request, db, post_id, "Nothing was saved. Use whole numbers, such as 1250.", 422)
+    for platform in Platform:
+        save_typed(db, post, platform, Numbers(**{field: numbers.get(f"{platform}_{field}") for field in FIELDS}))
+    db.commit()
+    return back_to(post_id)

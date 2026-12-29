@@ -1,6 +1,6 @@
 # Social automation platform
 
-FastAPI + SQLAlchemy 2 + Alembic + Postgres 17. Python 3.12, managed with uv.
+FastAPI + SQLAlchemy 2 + Alembic + Postgres 17. Python 3.12, managed with uv. Reels need FFmpeg (`brew install ffmpeg`; the Docker image has it).
 
 ## Commands (run from this folder)
 
@@ -20,23 +20,27 @@ FastAPI + SQLAlchemy 2 + Alembic + Postgres 17. Python 3.12, managed with uv.
 ## Structure
 
 - `src/app/config.py` settings, `database.py` session, `models.py` tables, `schemas.py` API input and output
-- `src/app/auth.py` admin login; every path needs it unless listed in `PUBLIC_PATHS`
+- `src/app/auth.py` login of the admin and of clients; every path needs the admin unless listed in `PUBLIC_PATHS` or under `/my`
 - `src/app/businesses.py` business and brand profile routes
 - `src/app/approvals.py` asks for approval and serves the approve page (`templates/approve.html`)
 - `src/app/feedback.py` reads a client's comment with the AI: what to change in this post (`Approval.changes`) and lessons for the next ones (`FeedbackRule`)
 - `src/app/lessons.py` a client's memory for the AI (lessons, word limits, first-try approvals as examples) and the page to change the lessons
-- `src/app/posts.py` admin pages to plan posts (list, add, edit) and the post page: write with AI, make slides, add images, ask for approval, take back
+- `src/app/posts.py` admin pages to plan posts (list, add, edit) and the post page: write with AI, make slides or a Reel, add images, ask for approval, take back
 - `src/app/drafts.py` writes a post's text and saves it, with every step (`RunStep`) and cost (`UsageRecord`)
 - `src/app/writer.py` the LangGraph graph: build prompt, write, check, retry at most 2 times. No database
 - `src/app/ai.py` the only file that calls OpenAI, and the model prices; `checker.py` the checks and limits
-- `src/app/prompts/` prompt layers, with one task template per post type; `src/app/packs/<industry>/` rules and banned claims per industry; `evals/` sample topics
+- `src/app/prompts/` prompt layers, with one task template per post type; `src/app/packs/<industry>/` rules, banned claims and topic ideas per industry; `evals/` sample topics
 - `src/app/content.py` saves the version not yet sent for approval: captions, slides, uploaded images; `images.py` checks, converts, stores and serves images (`media/`, a Docker volume on the server)
 - `src/app/slides.py` draws the slides with Pillow (1080 x 1350 JPEG, Poppins from `fonts/`). No AI and no database
-- `src/app/looks.py` admin pages for each client's logo and colours, with a sample slide
+- `src/app/reels.py` makes the Reels (1080 x 1920 MP4): Pillow draws every frame, FFmpeg adds the music and encodes. Also converts uploaded music. No AI and no database
+- `src/app/looks.py` admin pages for each client's logo, colours and Reel music, with a sample slide
 - `src/app/drive.py` the only file that calls Google Drive (read only, service account); `photos.py` copies a post's photos into `MediaAsset` and has the page for each client's Drive folder
 - `src/app/jobs.py` what the background jobs do: sync photos, make due posts, read answers, remake after a "no", skip unanswered posts, check approved posts; `publishing.py` publishes them; `worker.py` when they run (Celery and Beat)
 - `src/app/publishing.py` publishes due posts (`Publication`, one per post and platform), retries, and the buttons on the post page; `accounts.py` the page that connects a client's accounts (`SocialAccount`)
 - `src/app/publisher.py` the only file that publishes through our Meta app, and the three errors; `buffer.py` the only file that calls Buffer
+- `src/app/tracking.py` saves the numbers of published posts (`Metric`), fetched daily or typed on the post page; `insights.py` the only file that reads them from Meta (Buffer's come from `buffer.py`)
+- `src/app/results.py` counts them: by topic, type and time, ideas for next posts, first-try approvals. `dashboard.py` shows them and the calendar, to you and, under `/my`, to a client
+- `src/app/logins.py` each client's login (`Business.login_name`), and `logged_in_client`, the check behind every `/my` page
 - `src/app/whatsapp.py` sending, `webhook.py` receiving
 - `migrations/` Alembic; `tests/` use a separate `<POSTGRES_DB>_test` database
 - `Dockerfile`, `docker-compose.prod.yml`, `DEPLOY.md` the server, https://social.kriyolabs.com
@@ -45,9 +49,13 @@ FastAPI + SQLAlchemy 2 + Alembic + Postgres 17. Python 3.12, managed with uv.
 
 - The AI never draws text or logos: `slides.py` does.
 - A slide with `drawn` set shows its version's `slide_text`. When the text changes, it must be drawn again or removed.
+- A Reel uses the same assets as a carousel: `slide_text` is the text of a scene and `photo` its photo. Only the finished file differs: one `reel` instead of `slide`s (`file_kind`).
+- A Reel is five scenes of 4 to 8 seconds, so 20 to 40 seconds. Keep text and logo inside the limits in `reels.py`: Instagram covers the rest with its buttons. The first frame is the cover, so its text is there at once.
+- One video at a time (`one_at_a_time`), and never all frames in memory: the server is small.
+- Facebook processes a Reel after we publish it, so it is `processing` until `follow_up` sees it online, as with Buffer.
 - One KriyoLabs Drive, a folder per client, a folder per topic inside it. Look for a topic folder only inside its client's folder, and remove a post's `MediaAsset` rows when its client or folder changes: photos of clients must never mix.
 - `MediaAsset` is what Drive has now; the `photo` assets are what the slides were made with. Getting photos never changes slides already made, or the post's status.
-- Slides are drawn at full size at once (drawing is free), so there is no separate low-quality preview.
+- Slides and Reels are made at full size at once (it is free), so there is no separate low-quality preview.
 - A post is made automatically from the Thursday before its week (6:00, client's time), or within the hour if urgent or added late. `prepare_due` makes only first versions; `follow_answers` makes the remakes.
 - A job never overwrites text, captions or slides that exist. It never retries a `prepare_failed` post, because each try costs money. A post that has to wait (photos, AI limit) stays `planned`, with the reason in `error`.
 - After a "no", only what the client complained about changes: `kept_texts` copies the rest from the version they saw. The remake ends as `prepared`, so a person checks it and sends it.
@@ -61,6 +69,9 @@ FastAPI + SQLAlchemy 2 + Alembic + Postgres 17. Python 3.12, managed with uv.
 - A post more than 2 hours late waits for a person. Accounts connected after the posting time are not used for that post: it may have been posted by hand.
 - A social account belongs to one client. Tokens stay in `.env`, and go in request headers, never in addresses (those are logged).
 - Run one worker, with `--pool solo`: two would do the jobs twice.
+- A client who is logged in gets only `/my` pages. Those take the business only from `Client` (the session), never from the address, and never show `Post.error`, notes or costs.
+- A number we don't know is empty, never 0. A fetched number wins over a typed one. `Metric` belongs to the post, because a post published by hand has no `Publication`.
+- Meta gives each group of numbers by its own permission, so ask for them separately and save what we get. Buffer says 0 for "unknown" too.
 - This repo is public. Never commit `.env`, tokens, client photos, client brand data or phone numbers.
 - Never publish a post without approval. Publishing must check that the latest `Approval` is approved.
 - Never change a `GeneratedAsset` version after asking for approval: make a new version.

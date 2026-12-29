@@ -1,13 +1,14 @@
 """Database tables (Django's models.py). After a change, create a migration with Alembic."""
 
 import secrets
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import Any
 
 from sqlalchemy import (
     CheckConstraint,
+    Date,
     DateTime,
     Enum,
     ForeignKey,
@@ -156,6 +157,9 @@ class Business(TimestampMixin, Base):
     drive_folder_id: Mapped[str | None] = mapped_column(String(200))
     approval_mode: Mapped[str] = mapped_column(String(20))  # where approvals happen: web or whatsapp
     monthly_ai_limit_usd: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    # The client's own login, which shows only this client. Set together on the client's Login page
+    login_name: Mapped[str | None] = mapped_column(String(100), unique=True)  # lower case
+    login_hash: Mapped[str | None] = mapped_column(String(300))
 
     brand_profile: Mapped["BrandProfile"] = relationship(
         back_populates="business", cascade="all, delete-orphan", passive_deletes=True
@@ -202,6 +206,7 @@ class BrandProfile(TimestampMixin, Base):
     colours: Mapped[dict[str, str]] = mapped_column(JSONB)
     fonts: Mapped[dict[str, str]] = mapped_column(JSONB)
     logo: Mapped[str | None] = mapped_column(String(500))
+    music: Mapped[str | None] = mapped_column(String(500))  # /media/... behind every Reel
     style_guide: Mapped[str] = mapped_column(Text)
     extra_instructions: Mapped[str] = mapped_column(Text)
     approver_number: Mapped[str | None] = mapped_column(String(15))
@@ -334,7 +339,7 @@ class GeneratedAsset(TimestampMixin, Base):
     position: Mapped[int] = mapped_column(default=1)  # slide order
     file_url: Mapped[str | None] = mapped_column(String(1000))  # or /media/... on our own site: add PUBLIC_URL before giving it to Meta
     text: Mapped[str | None] = mapped_column(Text)
-    # A slide we drew from its slide_text and photo, not a finished image someone uploaded
+    # A slide or Reel we made from its slide_text and photos, not a finished image someone uploaded
     drawn: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     post: Mapped[Post] = relationship(back_populates="assets")
@@ -379,8 +384,37 @@ class Publication(TimestampMixin, Base):
     try_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # when to publish, or to try again
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # when the last try began
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    track_error: Mapped[str | None] = mapped_column(Text)  # which of its numbers we can't get, and why
 
     post: Mapped[Post] = relationship(back_populates="publications")
+
+
+class Metric(TimestampMixin, Base):
+    """The numbers of one post on one platform, as they were on one day. They are totals since it was published.
+
+    Empty means unknown, which is not 0. It belongs to the post, not to a Publication, because a post that
+    was published by hand has none.
+    """
+
+    __tablename__ = "metrics"
+    __table_args__ = (
+        UniqueConstraint("post_id", "platform", "typed", "day"),
+        CheckConstraint(
+            "least(reach, views, likes, comments, shares, saves) >= 0", name="numbers_not_negative"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    post_id: Mapped[int] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"))
+    platform: Mapped[Platform] = mapped_column(choices(Platform, "platform"))
+    typed: Mapped[bool] = mapped_column(default=False, server_default=false())  # by a person, not fetched
+    day: Mapped[date] = mapped_column(Date)  # on the client's calendar
+    reach: Mapped[int | None]  # people who saw it
+    views: Mapped[int | None]
+    likes: Mapped[int | None]  # on Facebook, every kind of reaction
+    comments: Mapped[int | None]
+    shares: Mapped[int | None]
+    saves: Mapped[int | None]
 
 
 class UsageRecord(TimestampMixin, Base):

@@ -1,4 +1,4 @@
-"""Admin pages for how a client's slides look: logo and colours, with a sample slide. The login protects them."""
+"""Admin pages for how a client's slides and Reels look: logo, colours and music, with a sample slide. The login protects them."""
 
 import io
 import re
@@ -21,8 +21,16 @@ from sqlalchemy.orm import Session
 from app.businesses import CurrentBusiness
 from app.content import look_of
 from app.database import get_db
-from app.images import MAX_UPLOAD_MB, ImageError, path_of, read_upload, store_logo
+from app.images import (
+    MAX_UPLOAD_MB,
+    ImageError,
+    new_file,
+    path_of,
+    read_upload,
+    store_logo,
+)
 from app.models import Business
+from app.reels import ReelError, convert_music
 from app.slides import DEFAULT_COLOURS, SlideError, draw_slide
 from app.templating import templates
 
@@ -49,6 +57,7 @@ def show(request: Request, business: Business, message: str = "", status_code: i
     context = {
         "business": business,
         "logo": profile.logo if path_of(profile.logo) else None,
+        "music": profile.music if path_of(profile.music) else None,
         "colours": [(name, label, profile.colours.get(name, DEFAULT_COLOURS[name])) for name, label in COLOURS.items()],
         "max_mb": MAX_UPLOAD_MB,
         "message": message,
@@ -74,6 +83,15 @@ def sample(business: CurrentBusiness):
     return Response(file.getvalue(), media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
+def store_music(file: UploadFile) -> str:
+    data = read_upload(file)
+    if len(data) > MAX_UPLOAD_MB * 1024 * 1024:
+        raise ReelError(f"{file.filename} is larger than {MAX_UPLOAD_MB} MB.")
+    path, url = new_file("m4a")
+    convert_music(file.filename, data, path)
+    return url
+
+
 @router.post("/{business_id}/look")
 def update_look(
     request: Request,
@@ -85,17 +103,22 @@ def update_look(
     accent: Annotated[str, Form()],
     remove_logo: Annotated[str, Form()] = "",
     logo: Annotated[UploadFile | None, File()] = None,
+    remove_music: Annotated[str, Form()] = "",
+    music: Annotated[UploadFile | None, File()] = None,
 ):
     chosen = {"primary": primary, "dark": dark, "text": text, "accent": accent}
     if not all(HEX_COLOUR.fullmatch(value) for value in chosen.values()):
         return show(request, business, "Nothing was saved. A colour looks like #0E6BA8.", 422)
     try:
         url = store_logo(logo.filename, read_upload(logo)) if logo and logo.filename else None
-    except ImageError as error:
+        music_url = store_music(music) if music and music.filename else None
+    except (ImageError, ReelError) as error:
         return show(request, business, f"Nothing was saved. {error}", 422)
     profile = business.brand_profile
     profile.colours = profile.colours | chosen
     if url or remove_logo:
         profile.logo = url
+    if music_url or remove_music:
+        profile.music = music_url
     db.commit()
     return RedirectResponse(f"/clients/{business.id}/look", status_code=303)

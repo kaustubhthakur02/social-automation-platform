@@ -19,6 +19,7 @@ from app.models import (
     LessonCategory,
     Measure,
     Post,
+    PostType,
 )
 from app.prompts import PROMPTS
 from app.writer import Step, ms_since
@@ -51,14 +52,15 @@ class Reading(BaseModel):
 
 
 def request_text(
-    topic: str, approved: bool, comment: str, slides: list[str], captions: dict[str, str], lessons: dict[int, str]
-) -> str:
+    topic: str, approved: bool, comment: str, slides: list[str], captions: dict[str, str], lessons: dict[int, str],
+    reel: bool = False,
+) -> str:  # fmt: skip
     """Has the word counts, because the AI can't count well."""
 
     def words(text: str) -> str:
         return f"{len(text.split())} words"
 
-    lines = [f"Topic: {topic}", "", "The slides:"]
+    lines = [f"Topic: {topic}", "", "This post is a Reel, a short video. Its scenes, called slides here:" if reel else "The slides:"]
     for number, slide in enumerate(slides, start=1):
         headline, _, body = slide.partition("\n")
         lines.append(f"{number}. Headline ({words(headline)}): {headline}\n   Text ({words(body)}): {body}")
@@ -150,7 +152,7 @@ def read_answer(db: Session, approval_id: int) -> None:
     }
     lessons = {lesson.id: lesson.text for lesson in lessons_of(db, post.business_id)}
     approved = approval.decision == Decision.APPROVED
-    request = request_text(post.topic, approved, approval.reason, slides, captions, lessons)
+    request = request_text(post.topic, approved, approval.reason, slides, captions, lessons, post.type == PostType.REEL)
     save_step = step_saver(db, post.business_id, post.id)
     db.commit()  # don't keep a database connection busy while the AI is thinking
 

@@ -26,7 +26,7 @@ def score(data: dict, sample: dict) -> tuple[list[str], Decimal]:
     lessons = {int(id): text for id, text in sample["lessons"].items()}
     try:
         reading, answer = read_comment(
-            request_text(data["topic"], approved, sample["comment"], slides, captions, lessons)
+            request_text(data["topic"], approved, sample["comment"], slides, captions, lessons, sample.get("reel", False))
         )
     except AiError as error:
         return [str(error)], Decimal(0)

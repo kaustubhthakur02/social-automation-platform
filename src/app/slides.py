@@ -126,20 +126,21 @@ def shade(image: Image.Image, dark: Rgb, text_top: int) -> Image.Image:
     return Image.composite(Image.new("RGB", SIZE, dark), image, column.resize(SIZE))
 
 
-def draw_logo(image: Image.Image, logo: Image.Image) -> None:
-    """Top right. A dark logo gets a white plate, because the photo behind it is darkened."""
+def logo_mark(logo: Image.Image) -> Image.Image:
+    """The logo in its final size. A dark one gets a white plate, because the photo behind it is darkened."""
     logo = logo.convert("RGBA")
     logo = logo.crop(logo.getchannel("A").getbbox())
     logo = ImageOps.contain(logo, LOGO_BOX, Image.Resampling.LANCZOS)
     alpha = logo.getchannel("A")
     see_through = alpha.getextrema()[0] < 255
     is_light = ImageStat.Stat(logo.convert("L"), mask=alpha.point(lambda a: 255 if a > 127 else 0)).mean[0] > 150
-    pad = 0 if see_through and is_light else 18
-    left, top = WIDTH - MARGIN - logo.width - pad, MARGIN - 10 + pad
-    if pad:
-        plate = [left - pad, top - pad, left + logo.width + pad, top + logo.height + pad]
-        ImageDraw.Draw(image).rounded_rectangle(plate, radius=20, fill="white")
-    image.paste(logo, (left, top), alpha)
+    if see_through and is_light:
+        return logo
+    pad = 18
+    mark = Image.new("RGBA", (logo.width + 2 * pad, logo.height + 2 * pad), (255, 255, 255, 0))
+    ImageDraw.Draw(mark).rounded_rectangle([0, 0, mark.width - 1, mark.height - 1], radius=20, fill="white")
+    mark.alpha_composite(logo, (pad, pad))
+    return mark
 
 
 def draw_slide(
@@ -168,7 +169,8 @@ def draw_slide(
     draw = ImageDraw.Draw(image)
 
     if look.logo:
-        draw_logo(image, look.logo)
+        mark = logo_mark(look.logo)
+        image.paste(mark, (WIDTH - MARGIN - mark.width, MARGIN - 10), mark)  # top right
     else:
         face, [name] = fit(clean(look.name), BOLD, range(38, 11, -2), TEXT_WIDTH, 1)
         draw.text((MARGIN, MARGIN + 30), name, font=face, fill=colours["text"], anchor="ls")
@@ -191,13 +193,17 @@ def draw_slide(
     return image
 
 
-def draw_contact(draw: ImageDraw.ImageDraw, contact: str, colours: dict[str, Rgb], width: int) -> None:
-    """Bottom right, in a coloured label."""
+def draw_contact(
+    draw: ImageDraw.ImageDraw, contact: str, colours: dict[str, Rgb], width: int,
+    middle: int = FOOTER, left: int | None = None,
+) -> None:  # fmt: skip
+    """In a coloured label, at the right side unless left is given."""
     face, [line] = fit(contact, BOLD, range(34, 15, -2), width, 1)
-    left = WIDTH - MARGIN - round(face.getlength(line)) - 56
-    draw.rounded_rectangle([left, FOOTER - 34, WIDTH - MARGIN, FOOTER + 34], radius=34, fill=colours["accent"])
+    length = round(face.getlength(line)) + 56
+    left = WIDTH - MARGIN - length if left is None else left
+    draw.rounded_rectangle([left, middle - 34, left + length, middle + 34], radius=34, fill=colours["accent"])
     ink = max((colours["dark"], colours["text"]), key=lambda c: contrast(c, colours["accent"]))
-    draw.text(((left + WIDTH - MARGIN) / 2, FOOTER), line, font=face, fill=ink, anchor="mm")
+    draw.text((left + length / 2, middle), line, font=face, fill=ink, anchor="mm")
 
 
 def draw_slides(

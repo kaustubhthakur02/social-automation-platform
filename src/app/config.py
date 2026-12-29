@@ -22,6 +22,8 @@ class Settings(BaseSettings):
 
     media_dir: str = "media"  # uploaded images
 
+    google_key: str = ""  # reads Google Drive; written by: uv run python -m app.drive key.json
+
     openai_api_key: str = ""
     openai_model: str = "gpt-6.1-terra"  # must have a price in ai.py
 

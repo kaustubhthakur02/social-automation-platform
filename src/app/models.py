@@ -172,6 +172,9 @@ class Post(TimestampMixin, Base):
     assets: Mapped[list["GeneratedAsset"]] = relationship(
         back_populates="post", cascade="all, delete-orphan", passive_deletes=True, order_by="GeneratedAsset.position"
     )
+    photos: Mapped[list["MediaAsset"]] = relationship(
+        cascade="all, delete-orphan", passive_deletes=True, order_by="MediaAsset.position"
+    )
 
 
 MAX_ROUNDS = 3  # the first version plus 2 remakes
@@ -231,6 +234,21 @@ class GeneratedAsset(TimestampMixin, Base):
     drawn: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     post: Mapped[Post] = relationship(back_populates="assets")
+
+
+class MediaAsset(TimestampMixin, Base):
+    """The client's own photo, copied from the post's Drive folder. The slides are made from these."""
+
+    __tablename__ = "media_assets"
+    __table_args__ = (UniqueConstraint("post_id", "position"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    post_id: Mapped[int] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"))
+    position: Mapped[int]  # file name order
+    drive_file_id: Mapped[str] = mapped_column(String(200))
+    name: Mapped[str] = mapped_column(String(300))
+    md5: Mapped[str] = mapped_column(String(32))  # Drive's fingerprint: shows when the photo was replaced
+    file_url: Mapped[str] = mapped_column(String(1000))
 
 
 class UsageRecord(TimestampMixin, Base):

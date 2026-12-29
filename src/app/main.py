@@ -13,6 +13,7 @@ from app.businesses import router as businesses_router
 from app.config import settings
 from app.images import router as images_router
 from app.looks import router as looks_router
+from app.photos import router as photos_router
 from app.posts import router as posts_router
 from app.publisher import PublishError, publish_facebook, publish_image
 from app.webhook import router as webhook_router
@@ -34,6 +35,7 @@ app.include_router(approvals_router)
 app.include_router(posts_router)
 app.include_router(images_router)
 app.include_router(looks_router)
+app.include_router(photos_router)
 
 PAGE = """<!doctype html>
 <html><head><meta charset="utf-8"><title>KriyoLabs Social Automation</title>

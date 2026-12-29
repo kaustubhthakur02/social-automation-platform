@@ -100,6 +100,19 @@ def photos_of(post: Post) -> dict[int, str]:
     return {photo.position: photo.file_url for photo in found}
 
 
+def spread(urls: list[str], count: int) -> dict[int, str]:
+    """One photo per slide. With fewer photos than slides, they are used again in the same order."""
+    return {n: urls[(n - 1) % len(urls)] for n in range(1, count + 1)} if urls else {}
+
+
+def photos_to_draw(post: Post, count: int) -> dict[int, str]:
+    """The photos for the next slides: the chosen ones, or the ones from Drive if nothing was made or chosen yet."""
+    chosen = photos_of(post)
+    if chosen or any(slide.drawn for slide in assets_of(post, AssetKind.SLIDE)):
+        return chosen
+    return spread([photo.file_url for photo in post.photos], count)
+
+
 def changeable_post(db: Session, post_id: int) -> Post:
     """Locked, so nobody else changes it meanwhile."""
     post = db.scalar(select(Post).where(Post.id == post_id).with_for_update())
@@ -187,7 +200,7 @@ def make_slides(
         raise ContentError("The slide text has changed since you opened this page. Reload it and try again.")
     texts = [(" ".join(headline.split()), " ".join(body.split())) for headline, body in texts]
 
-    urls = {n: url for n, url in (photos_of(post) | new_photos).items() if n <= len(texts) and n not in without_photo}
+    urls = {n: url for n, url in (photos_to_draw(post, len(texts)) | new_photos).items() if n <= len(texts) and n not in without_photo}
     photos = []
     for number in range(1, len(texts) + 1):
         path = path_of(urls.get(number))

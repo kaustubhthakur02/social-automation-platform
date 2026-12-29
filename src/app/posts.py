@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.approvals import ApprovalError, approval_link, request_approval, take_back
@@ -18,13 +18,15 @@ from app.content import (
     assets_of,
     clear,
     make_slides,
-    photos_of,
+    photos_to_draw,
     save_content,
     set_status,
     slides_of,
+    spread,
 )
 from app.database import get_db
 from app.drafts import DraftError, can_write, write_draft
+from app.drive import DriveError
 from app.images import (
     MAX_UPLOAD_MB,
     ImageError,
@@ -37,11 +39,13 @@ from app.models import (
     MAX_ROUNDS,
     AssetKind,
     Business,
+    MediaAsset,
     Post,
     PostStatus,
     PostType,
     UsageRecord,
 )
+from app.photos import get_photos
 from app.templating import templates
 
 router = APIRouter(prefix="/posts", include_in_schema=False, default_response_class=HTMLResponse)
@@ -203,6 +207,8 @@ def update_post(post_id: int, request: Request, db: Db, form: FormData):
         return show_form(request, db, form, post, errors)
     if any(getattr(post, name) != values[name] for name in ("business", "topic", "type", "notes")):
         clear(db, post, *AssetKind)  # it was made for the old details
+    if any(getattr(post, name) != values[name] for name in ("business", "drive_folder")):
+        db.execute(delete(MediaAsset).where(MediaAsset.post_id == post.id))  # photos of the old folder
     for name, value in values.items():
         setattr(post, name, value)
     set_status(db, post)  # also removes any old error
@@ -229,6 +235,7 @@ def show_post(
         "instagram": "".join(a.text for a in content(AssetKind.INSTAGRAM_CAPTION)),
         "facebook": "".join(a.text for a in content(AssetKind.FACEBOOK_CAPTION)),
     }
+    slides = [a.text.split("\n", 1) for a in content(AssetKind.SLIDE_TEXT)]
     context = {
         "post": post,
         "when": local_time(post),
@@ -237,9 +244,9 @@ def show_post(
         "can_write": can_write(post),
         "editable": post.status in EDITABLE,
         "changeable": post.status in CHANGEABLE and post.type in MAX_IMAGES,
-        "slides": [a.text.split("\n", 1) for a in content(AssetKind.SLIDE_TEXT)],
+        "slides": slides,
         "images": [a.file_url for a in content(AssetKind.SLIDE)],
-        "photos": photos_of(post),
+        "photos": photos_to_draw(post, len(slides)),
         "captions": captions,
         "max_images": MAX_IMAGES.get(post.type),
         "max_mb": MAX_UPLOAD_MB,
@@ -297,6 +304,26 @@ def update_content(
     return back_to(post_id)
 
 
+@router.post("/{post_id}/photos")
+def get_drive_photos(post_id: int, request: Request, db: Db):
+    try:
+        left_out = get_photos(db, post_id)
+    except (DriveError, ContentError) as error:
+        db.rollback()
+        return show_post(request, db, post_id, f"No photos were copied. {error}", 422)
+    if left_out:
+        return show_post(request, db, post_id, "The photos were copied, but not all: " + " ".join(left_out))
+    return back_to(post_id)
+
+
+def pick_from_drive(db: Session, post_id: int, picked: list[str], everything: bool, count: int) -> dict[int, str]:
+    """The Drive photos chosen in the form, by slide number. Only this post's own photos are accepted."""
+    urls = list(db.scalars(select(MediaAsset.file_url).where(MediaAsset.post_id == post_id).order_by(MediaAsset.position)))
+    if any(url and url not in urls for url in picked):
+        raise ContentError("The Drive photos have changed since you opened this page. Choose them again.")
+    return (spread(urls, count) if everything else {}) | {n: url for n, url in enumerate(picked, start=1) if url}
+
+
 async def photos_by_slide(request: Request) -> dict[int, UploadFile]:
     """The files of photo_1, photo_2 and so on. One shared name can't work: FastAPI skips inputs without a file."""
     form = await request.form()  # already read by FastAPI, not read twice
@@ -314,17 +341,22 @@ def update_slides(
     body: Annotated[list[str] | None, Form()] = None,
     no_photo: Annotated[list[int] | None, Form()] = None,
     photos: Annotated[list[UploadFile] | None, File()] = None,
+    drive_photo: Annotated[list[str] | None, Form()] = None,
+    drive_all: Field = "",
 ):
-    """photos are for all slides, in file name order. photo_2 is only for slide 2."""
+    """photos are for all slides, in file name order. photo_2 is only for slide 2.
+
+    drive_photo has one Drive photo for each slide, or nothing. An uploaded photo wins over one from Drive.
+    """
     texts = list(zip(headline or [], body or [], strict=False))
     many = sorted((file for file in photos or [] if file.filename), key=lambda file: file_order(file.filename))
     try:
         if len(many) > len(texts):
             raise ImageError(f"Choose at most {len(texts)} photos, one for each slide.")
+        from_drive = pick_from_drive(db, post_id, drive_photo or [], bool(drive_all), len(texts))
         # One at a time: phone photos are large in memory
         urls = [store_photo(file.filename, read_upload(file)) for file in many]
-        # With fewer photos than slides, they are used again in the same order
-        chosen = {n: urls[(n - 1) % len(urls)] for n in range(1, len(texts) + 1)} if urls else {}
+        chosen = from_drive | spread(urls, len(texts))
         chosen |= {n: store_photo(file.filename, read_upload(file)) for n, file in single.items()}
         make_slides(db, post_id, texts, chosen, set(no_photo or []))
     except (ImageError, ContentError) as error:

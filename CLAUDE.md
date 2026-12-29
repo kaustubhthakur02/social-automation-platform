@@ -9,6 +9,7 @@ FastAPI + SQLAlchemy 2 + Alembic + Postgres 17. Python 3.12, managed with uv.
 - `uv run alembic revision --autogenerate -m "message"`: new migration after changing `models.py`; read it before applying. Autogenerate misses changes to CHECK constraints, including new enum values: write those by hand
 - `uv run fastapi dev src/app/main.py`: run the app, docs at http://127.0.0.1:8000/docs
 - `uv run python -m app.auth`: set or change the admin password, then restart the app
+- `uv run python -m app.drive key.json`: save the Google service account key in `.env`, then restart the app
 - `uv run python scripts/sample_post.py`: add a made-up post and print its approve link
 - `uv run python scripts/run_evals.py`: score the AI writing on the sample topics. Real OpenAI calls, a few rupees. Run it after every change to a prompt, pack, check or model
 - `uv run pytest` and `uv run ruff check`: run both before every commit
@@ -27,6 +28,7 @@ FastAPI + SQLAlchemy 2 + Alembic + Postgres 17. Python 3.12, managed with uv.
 - `src/app/content.py` saves the version not yet sent for approval: captions, slides, uploaded images; `images.py` checks, converts, stores and serves images (`media/`, a Docker volume on the server)
 - `src/app/slides.py` draws the slides with Pillow (1080 x 1350 JPEG, Poppins from `fonts/`). No AI and no database
 - `src/app/looks.py` admin pages for each client's logo and colours, with a sample slide
+- `src/app/drive.py` the only file that calls Google Drive (read only, service account); `photos.py` copies a post's photos into `MediaAsset` and has the page for each client's Drive folder
 - `src/app/publisher.py` Instagram and Facebook, `whatsapp.py` sending, `webhook.py` receiving
 - `migrations/` Alembic; `tests/` use a separate `<POSTGRES_DB>_test` database
 - `Dockerfile`, `docker-compose.prod.yml`, `DEPLOY.md` the server, https://social.kriyolabs.com
@@ -35,6 +37,8 @@ FastAPI + SQLAlchemy 2 + Alembic + Postgres 17. Python 3.12, managed with uv.
 
 - The AI never draws text or logos: `slides.py` does.
 - A slide with `drawn` set shows its version's `slide_text`. When the text changes, it must be drawn again or removed.
+- One KriyoLabs Drive, a folder per client, a folder per topic inside it. Look for a topic folder only inside its client's folder, and remove a post's `MediaAsset` rows when its client or folder changes: photos of clients must never mix.
+- `MediaAsset` is what Drive has now; the `photo` assets are what the slides were made with. Getting photos never changes slides already made, or the post's status.
 - Slides are drawn at full size at once (drawing is free), so there is no separate low-quality preview.
 - This repo is public. Never commit `.env`, tokens, client photos, client brand data or phone numbers.
 - Never publish a post without approval. Publishing must check that the latest `Approval` is approved.

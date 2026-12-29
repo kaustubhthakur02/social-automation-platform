@@ -61,6 +61,30 @@ docker compose up -d --build
 
 After changing `.env`, run `docker compose up -d` again. `restart` does not read it.
 
+## Google Drive
+
+One Drive folder for all clients, with a folder per client and, inside each, a folder per topic.
+
+Once, on https://console.cloud.google.com:
+
+1. Make a project, for example `kriyolabs-social`.
+2. APIs & Services > Library > Google Drive API > Enable.
+3. IAM & Admin > Service Accounts > Create. Name it `social-photos` and skip the roles.
+4. Open it > Keys > Add key > Create new key > JSON. A file downloads. It is a secret: never commit or send it.
+
+In Drive, share the folder that holds all the client folders with the service account's email address, as Viewer.
+
+On the laptop, in the platform folder, save the key in `.env`, then restart the app:
+
+```bash
+uv run python -m app.drive ~/Downloads/the-key-file.json
+```
+
+For the server, copy that one line from the laptop's `.env` (`GOOGLE_KEY=...`) into the server's `.env`
+with `nano`, and run `docker compose up -d`. Then delete the downloaded file.
+
+Last, open Clients > Photo folder and paste the link of each client's folder.
+
 ## Everyday
 
 ```bash

@@ -47,6 +47,7 @@ def db(connection):
 def no_real_ai(monkeypatch):
     """Tests never spend money, even when .env has a key."""
     monkeypatch.setattr(settings, "openai_api_key", "")
+    monkeypatch.setattr(settings, "google_key", "")  # and never open your real Drive
 
 
 @pytest.fixture(autouse=True)

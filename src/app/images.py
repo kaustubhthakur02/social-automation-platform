@@ -12,10 +12,12 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from PIL import Image, ImageCms, ImageOps
+from pillow_heif import register_heif_opener
 
 from app.config import settings
 
 router = APIRouter(include_in_schema=False)
+register_heif_opener()  # iPhone photos (HEIC)
 
 # Instagram's limits: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media
 MAX_WIDTH, MIN_WIDTH = 1440, 320
@@ -42,7 +44,7 @@ def read(filename: str, data: bytes, shrink_to: tuple[int, int] | None = None) -
     if len(data) > MAX_UPLOAD_MB * 1024 * 1024:
         raise ImageError(f"{filename} is larger than {MAX_UPLOAD_MB} MB.")
     try:
-        image = Image.open(io.BytesIO(data), formats=["JPEG", "PNG", "WEBP"])
+        image = Image.open(io.BytesIO(data), formats=["JPEG", "PNG", "WEBP", "HEIF"])
         if image.width * image.height > MAX_PIXELS:
             raise ImageError(f"{filename} is too large: {image.width} x {image.height}. Use 1080 x 1350.")
         profile = image.info.get("icc_profile") if image.mode in ("RGB", "RGBA") else None

@@ -4,6 +4,7 @@
 {% block content %}
 <style>
  .images{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0} .images img{width:150px;border-radius:8px;background:#eee;display:block}
+ figure{margin:0;width:150px} figcaption{overflow-wrap:anywhere}
  .box{border:1px solid #ddd;border-radius:10px;padding:14px;margin:18px 0} .box p{margin:6px 0} .good{background:#dcfce7} .info{background:#eef2f7}
  .text{white-space:pre-wrap;overflow-wrap:anywhere} form.inline{display:inline}
  button:disabled{opacity:.6;cursor:default}
@@ -50,6 +51,21 @@
 <p class="hint">Reels can't be written or uploaded yet.</p>
 {% endif %}
 
+{% if changeable %}
+<h2>Photos from Drive</h2>
+{% if post.photos %}
+<div class="images">{% for photo in post.photos %}<figure><a href="{{ photo.file_url }}" target="_blank" rel="noopener"><img src="{{ photo.file_url }}" alt="" loading="lazy"></a><figcaption class="hint">{{ photo.name }}</figcaption></figure>{% endfor %}</div>
+{% endif %}
+{% if not post.business.drive_folder_id %}<p class="hint">{{ post.business.name }} has no Drive folder yet. <a href="/clients/{{ post.business_id }}/folder">Set it</a>, or upload photos by hand.</p>
+{% elif not post.drive_folder %}<p class="hint">Enter the photo folder's name under <a href="/posts/{{ post.id }}/edit">Edit details</a>, or upload photos by hand.</p>
+{% else %}
+<form method="post" action="/posts/{{ post.id }}/photos" data-busy="Copying, this can take a minute...">
+ <button>{{ "Check Drive again" if post.photos else "Get photos from Drive" }}</button>
+ <p class="hint">Folder: {{ post.drive_folder }}.{% if not slides %} The slides use the photos in file name order, after the text is written.{% endif %}</p>
+</form>
+{% endif %}
+{% endif %}
+
 {% if slides and changeable %}
 <h2>{{ "Slide" if slides|length == 1 else "Slides" }}</h2>
 <form method="post" action="/posts/{{ post.id }}/slides" enctype="multipart/form-data" data-busy="Making, a few seconds...">
@@ -57,6 +73,7 @@
   <label for="photos">{{ "Photo" if slides|length == 1 else "Photos for all slides" }}</label>
   <input id="photos" type="file" name="photos" accept="image/jpeg,image/png,image/webp"{% if slides|length > 1 %} multiple{% endif %}>
   <p class="hint">Any shape, up to {{ max_mb }} MB{% if slides|length > 1 %} each. Used in file name order, and again from the first if there are fewer than {{ slides|length }}{% endif %}. Without a photo, the background is the brand colour.</p>
+  {% if post.photos and slides|length > 1 %}<label><input type="checkbox" name="drive_all" value="1"> Use the Drive photos for all slides, in file name order</label>{% endif %}
  </div>
  {% for headline, body in slides %}
  {% set n = loop.index %}
@@ -67,6 +84,8 @@
   <textarea id="body-{{ n }}" name="body" rows="2">{{ body }}</textarea></div>
   {% if photos[n] %}<div class="images"><img src="{{ photos[n] }}" alt="Photo of slide {{ n }}"></div>
   <label><input type="checkbox" name="no_photo" value="{{ n }}"> Remove this photo</label>{% endif %}
+  {% if post.photos %}<div class="field"><label for="drive-{{ n }}">Choose from the Drive photos</label>
+  <select id="drive-{{ n }}" name="drive_photo"><option value="">{{ "Keep the photo above" if photos[n] else "None" }}</option>{% for photo in post.photos %}<option value="{{ photo.file_url }}">{{ photo.name }}</option>{% endfor %}</select></div>{% endif %}
   {% if slides|length > 1 %}<div><label for="photo-{{ n }}">{{ "Another photo" if photos[n] else "Photo" }} for this slide only</label>
   <input id="photo-{{ n }}" type="file" name="photo_{{ n }}" accept="image/jpeg,image/png,image/webp"></div>{% endif %}
  </div>

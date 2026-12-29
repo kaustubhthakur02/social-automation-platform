@@ -179,6 +179,16 @@ def test_overview_never_shows_a_newer_draft(me, business, db, post):
     assert "1 post waits for your answer." in page and "Whitening done" in page and "1,234" in page
 
 
+def test_coming_next_opens_only_what_the_client_was_asked_about(me, business, db):
+    asked = add_post(db, business, "Approved topic", days_ago=-3, status=PostStatus.APPROVED)
+    add_post(db, business, "Planned topic", days_ago=-4, status=PostStatus.PLANNED)
+    db.add(Approval(post=asked, decision=Decision.APPROVED, decided_at=datetime.now(UTC)))
+    db.commit()
+    page = me.get("/my").text
+    assert f'<a class="title" href="/approve/{asked.approvals[0].token}">Approved topic</a>' in page
+    assert "<b>Planned topic</b>" in page
+
+
 def test_overview_without_posts(me):
     page = me.get("/my").text
     assert "Your first posts are on their way." in page and "Nothing is planned yet." in page

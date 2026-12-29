@@ -26,7 +26,7 @@
 <section><div class="heading"><h2>Coming next</h2>{% if next %}<a href="/my/calendar">Open the calendar</a>{% endif %}</div>
 {% if next %}
 <ul class="rows card">
-{% for row in next %}<li>{{ ui.date_box(row.when) }}<div><b>{{ row.post.topic }}</b><p class="hint">{{ row.when.strftime("%A, %-I:%M %p") }}</p></div><div class="end">{{ ui.client_status(row.label) }}</div></li>{% endfor %}
+{% for row in next %}<li>{{ ui.date_box(row.when) }}<div>{% if row.link %}<a class="title" href="{{ row.link }}">{{ row.post.topic }}</a>{% else %}<b>{{ row.post.topic }}</b>{% endif %}<p class="hint">{{ row.when.strftime("%A, %-I:%M %p") }}</p></div><div class="end">{{ ui.client_status(row.label) }}</div></li>{% endfor %}
 </ul>
 {% else %}<div class="card pad"><p class="hint">{{ "Nothing else is planned yet." if waiting else "Nothing is planned yet." }}</p></div>{% endif %}</section>
 

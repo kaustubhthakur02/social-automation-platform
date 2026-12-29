@@ -43,11 +43,11 @@ class PostStatus(StrEnum):
     INPUT_ERROR = "input_error"
     PREPARING = "preparing"
     PREPARE_FAILED = "prepare_failed"
-    PREPARED = "prepared"  # low-resolution preview exists
+    PREPARED = "prepared"  # there is something to approve
     AWAITING_APPROVAL = "awaiting_approval"
     DISAPPROVED = "disapproved"
     APPROVED = "approved"
-    READY = "ready"  # full-quality version exists; only these are published
+    READY = "ready"  # approved and checked; only these are published
     PUBLISHING = "publishing"
     PUBLISH_FAILED = "publish_failed"
     PUBLISHED = "published"

@@ -4,10 +4,11 @@ FastAPI + SQLAlchemy 2 + Alembic + Postgres 17. Python 3.12, managed with uv.
 
 ## Commands (run from this folder)
 
-- `docker compose up -d`: start Postgres
+- `docker compose up -d`: start Postgres and Redis
 - `uv run alembic upgrade head`: apply migrations
 - `uv run alembic revision --autogenerate -m "message"`: new migration after changing `models.py`; read it before applying. Autogenerate misses changes to CHECK constraints, including new enum values: write those by hand
 - `uv run fastapi dev src/app/main.py`: run the app, docs at http://127.0.0.1:8000/docs
+- `uv run celery -A app.worker worker --beat --pool solo --loglevel INFO --schedule /tmp/social-beat`: the background worker, in a second terminal. It makes the posts that are due in your database, with real OpenAI calls. Restart it after changing code
 - `uv run python -m app.auth`: set or change the admin password, then restart the app
 - `uv run python -m app.drive key.json`: save the Google service account key in `.env`, then restart the app
 - `uv run python scripts/sample_post.py`: add a made-up post and print its approve link
@@ -29,6 +30,7 @@ FastAPI + SQLAlchemy 2 + Alembic + Postgres 17. Python 3.12, managed with uv.
 - `src/app/slides.py` draws the slides with Pillow (1080 x 1350 JPEG, Poppins from `fonts/`). No AI and no database
 - `src/app/looks.py` admin pages for each client's logo and colours, with a sample slide
 - `src/app/drive.py` the only file that calls Google Drive (read only, service account); `photos.py` copies a post's photos into `MediaAsset` and has the page for each client's Drive folder
+- `src/app/jobs.py` what the background jobs do: sync photos, make due posts, check approved posts; `worker.py` when they run (Celery and Beat)
 - `src/app/publisher.py` Instagram and Facebook, `whatsapp.py` sending, `webhook.py` receiving
 - `migrations/` Alembic; `tests/` use a separate `<POSTGRES_DB>_test` database
 - `Dockerfile`, `docker-compose.prod.yml`, `DEPLOY.md` the server, https://social.kriyolabs.com
@@ -40,6 +42,10 @@ FastAPI + SQLAlchemy 2 + Alembic + Postgres 17. Python 3.12, managed with uv.
 - One KriyoLabs Drive, a folder per client, a folder per topic inside it. Look for a topic folder only inside its client's folder, and remove a post's `MediaAsset` rows when its client or folder changes: photos of clients must never mix.
 - `MediaAsset` is what Drive has now; the `photo` assets are what the slides were made with. Getting photos never changes slides already made, or the post's status.
 - Slides are drawn at full size at once (drawing is free), so there is no separate low-quality preview.
+- A post is made automatically from the Thursday before its week (6:00, client's time), or within the hour if urgent or added late. Only first versions: remakes belong to Phase 6.
+- A job never overwrites text, captions or slides that exist. It never retries a `prepare_failed` post, because each try costs money. A post that has to wait (photos, AI limit) stays `planned`, with the reason in `error`.
+- `ready` means approved, and checked by `finalize_approved`. Publishing takes only `ready` posts.
+- Run one worker, with `--pool solo`: two would do the jobs twice.
 - This repo is public. Never commit `.env`, tokens, client photos, client brand data or phone numbers.
 - Never publish a post without approval. Publishing must check that the latest `Approval` is approved.
 - Never change a `GeneratedAsset` version after asking for approval: make a new version.

@@ -28,8 +28,23 @@ services:
     mem_limit: 512m
     logging: *logging
 
+  redis: # the to-do list of the background worker. Nothing to back up: the jobs are found again in the database
+    image: redis:8-alpine
+    restart: always
+    command: redis-server --save ""
+    networks:
+      - internal # no ports and no password: only the worker can reach it
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 128m
+    logging: *logging
+
   api:
     build: .
+    image: social-automation-app
     container_name: social-api # the name Caddy forwards to
     restart: always
     env_file: .env
@@ -52,6 +67,29 @@ services:
       retries: 3
       start_period: 30s
     mem_limit: 512m
+    logging: *logging
+
+  # The background worker and its timetable, in one process. Never run two: every job would start twice
+  worker:
+    image: social-automation-app # built by "api"
+    pull_policy: never
+    restart: always
+    command: celery -A app.worker worker --beat --pool solo --loglevel INFO --schedule /tmp/beat
+    env_file: .env
+    environment:
+      POSTGRES_HOST: db
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - media:/app/media # the photos and slides it makes
+    depends_on:
+      api:
+        condition: service_healthy # it applies the migrations first
+      redis:
+        condition: service_healthy
+    networks:
+      - internal
+    stop_grace_period: 3m # finish the post it is working on
+    mem_limit: 768m
     logging: *logging
 
 networks:

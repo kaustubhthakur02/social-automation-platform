@@ -23,7 +23,7 @@ Set the admin password (it asks twice and writes the hash to `.env`):
 docker compose run --rm --no-deps --user root -v "$PWD:/work" -w /work api python -m app.auth
 ```
 
-Start it, and check that both services become `healthy`:
+Start it, and check that `db`, `redis` and `api` become `healthy` and `worker` is `Up`:
 
 ```bash
 docker compose up -d
@@ -90,6 +90,8 @@ Last, open Clients > Photo folder and paste the link of each client's folder.
 ```bash
 docker compose ps                                     # is it running
 docker compose logs -f api                            # app logs, Ctrl+C to stop viewing
+docker compose logs -f worker                         # background jobs: photos, writing, slides
+docker compose stop worker                            # pause them; "docker compose up -d" starts them again
 docker compose exec api python scripts/sample_post.py # made-up post, prints an approve link
 ```
 

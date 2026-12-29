@@ -35,6 +35,7 @@ from app.images import (
     store,
     store_photo,
 )
+from app.jobs import is_automatic, is_due, prepare_from
 from app.models import (
     MAX_ROUNDS,
     AssetKind,
@@ -242,6 +243,9 @@ def show_post(
         "late": bool(post.scheduled_at and post.scheduled_at <= datetime.now(UTC)),
         "message": message,
         "can_write": can_write(post),
+        "automatic": is_automatic(post),
+        "due": is_due(post),
+        "made_on": prepare_from(post) if post.scheduled_at else None,
         "editable": post.status in EDITABLE,
         "changeable": post.status in CHANGEABLE and post.type in MAX_IMAGES,
         "slides": slides,

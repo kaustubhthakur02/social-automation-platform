@@ -49,7 +49,7 @@
  </div>
  <div class="field">
   <label><input type="checkbox" name="urgent" value="1"{% if form.urgent %} checked{% endif %}> Urgent</label>
-  <p class="hint">Make it soon, instead of with next week's batch.</p>
+  <p class="hint">Make it within the hour. Otherwise it is made on the Thursday before its week.</p>
  </div>
  {% if post %}<p class="hint">Changing the client, topic, type or notes removes the text and images made so far. Changing the date or time keeps them.</p>{% endif %}
  <button class="main">{{ "Save changes" if post else "Add post" }}</button>

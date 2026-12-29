@@ -36,10 +36,12 @@
  <form class="inline" method="post" action="/posts/{{ post.id }}/take-back"><button>Take back</button></form>
  <p class="hint">Take it back to fix a mistake. This link then stops working.</p>
 </div>
-{% elif post.status.value == "approved" %}
+{% elif post.status.value in ("approved", "ready") %}
 <p><b>Next:</b> schedule it in Buffer with the images and captions below.</p>
 {% elif post.status.value == "preparing" and not can_write %}
 <p>The AI is writing. Reload this page in a minute.</p>
+{% elif automatic %}
+<p class="hint">{% if due %}Made automatically within the hour{% else %}Made automatically on {{ made_on.strftime("%A %-d %B") }}{% endif %}{% if post.drive_folder %}, when its photos are in Drive{% endif %}. You can also make it yourself now.</p>
 {% endif %}
 
 {% if can_write %}

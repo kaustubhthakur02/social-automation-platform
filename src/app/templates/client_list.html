@@ -1,0 +1,13 @@
+{% extends "admin.html" %}
+{% block title %}Clients{% endblock %}
+{% block content %}
+<h1>Clients</h1>
+<p class="hint">Add a client with <b>POST /businesses</b> on the <a href="/docs">API page</a>.</p>
+{% if businesses %}
+<div class="scroll"><table>
+<tr><th>Client</th><th>Industry</th><th></th></tr>
+{% for b in businesses %}<tr><td>{{ b.name }}</td><td>{{ b.industry }}</td><td><a href="/clients/{{ b.id }}/look">Logo and colours</a></td></tr>
+{% endfor %}
+</table></div>
+{% else %}<p>There are no clients yet.</p>{% endif %}
+{% endblock %}

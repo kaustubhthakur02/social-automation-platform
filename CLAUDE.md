@@ -19,18 +19,23 @@ FastAPI + SQLAlchemy 2 + Alembic + Postgres 17. Python 3.12, managed with uv.
 - `src/app/auth.py` admin login; every path needs it unless listed in `PUBLIC_PATHS`
 - `src/app/businesses.py` business and brand profile routes
 - `src/app/approvals.py` asks for approval and serves the approve page (`templates/approve.html`)
-- `src/app/posts.py` admin pages to plan posts (list, add, edit) and the post page: write with AI, add images, ask for approval, take back
+- `src/app/posts.py` admin pages to plan posts (list, add, edit) and the post page: write with AI, make slides, add images, ask for approval, take back
 - `src/app/drafts.py` writes a post's text and saves it, with every step (`RunStep`) and cost (`UsageRecord`)
 - `src/app/writer.py` the LangGraph graph: build prompt, write, check, retry at most 2 times. No database
 - `src/app/ai.py` the only file that calls OpenAI, and the model prices; `checker.py` the checks and limits
 - `src/app/prompts/` prompt layers, with one task template per post type; `src/app/packs/<industry>/` rules and banned claims per industry; `evals/` sample topics
-- `src/app/content.py` saves captions and uploaded images of the version not yet sent for approval; `images.py` checks, converts, stores and serves images (`media/`, a Docker volume on the server)
+- `src/app/content.py` saves the version not yet sent for approval: captions, slides, uploaded images; `images.py` checks, converts, stores and serves images (`media/`, a Docker volume on the server)
+- `src/app/slides.py` draws the slides with Pillow (1080 x 1350 JPEG, Poppins from `fonts/`). No AI and no database
+- `src/app/looks.py` admin pages for each client's logo and colours, with a sample slide
 - `src/app/publisher.py` Instagram and Facebook, `whatsapp.py` sending, `webhook.py` receiving
 - `migrations/` Alembic; `tests/` use a separate `<POSTGRES_DB>_test` database
 - `Dockerfile`, `docker-compose.prod.yml`, `DEPLOY.md` the server, https://social.kriyolabs.com
 
 ## Rules
 
+- The AI never draws text or logos: `slides.py` does.
+- A slide with `drawn` set shows its version's `slide_text`. When the text changes, it must be drawn again or removed.
+- Slides are drawn at full size at once (drawing is free), so there is no separate low-quality preview.
 - This repo is public. Never commit `.env`, tokens, client photos, client brand data or phone numbers.
 - Never publish a post without approval. Publishing must check that the latest `Approval` is approved.
 - Never change a `GeneratedAsset` version after asking for approval: make a new version.

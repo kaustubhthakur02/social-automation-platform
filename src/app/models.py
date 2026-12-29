@@ -16,6 +16,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -65,6 +66,7 @@ class AssetKind(StrEnum):
     INSTAGRAM_CAPTION = "instagram_caption"  # captions include their hashtags
     FACEBOOK_CAPTION = "facebook_caption"
     SLIDE_TEXT = "slide_text"  # what to draw on a slide: the headline, a line break, then the body
+    PHOTO = "photo"  # the picture behind the slide with the same position, kept so it can be drawn again
 
 
 class Quality(StrEnum):
@@ -210,8 +212,8 @@ class GeneratedAsset(TimestampMixin, Base):
         UniqueConstraint("post_id", "version", "quality", "kind", "position"),
         CheckConstraint("version >= 1 AND position >= 1", name="numbers_start_at_1"),
         CheckConstraint(
-            "(kind IN ('slide', 'reel') AND file_url IS NOT NULL AND text IS NULL)"
-            " OR (kind NOT IN ('slide', 'reel') AND text IS NOT NULL AND file_url IS NULL)",
+            "(kind IN ('slide', 'reel', 'photo') AND file_url IS NOT NULL AND text IS NULL)"
+            " OR (kind NOT IN ('slide', 'reel', 'photo') AND text IS NOT NULL AND file_url IS NULL)",
             name="file_or_text",
         ),
         CheckConstraint("starts_with(file_url, 'https://') OR starts_with(file_url, '/media/')", name="file_url_is_public"),
@@ -225,6 +227,8 @@ class GeneratedAsset(TimestampMixin, Base):
     position: Mapped[int] = mapped_column(default=1)  # slide order
     file_url: Mapped[str | None] = mapped_column(String(1000))  # or /media/... on our own site: add PUBLIC_URL before giving it to Meta
     text: Mapped[str | None] = mapped_column(Text)
+    # A slide we drew from its slide_text and photo, not a finished image someone uploaded
+    drawn: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     post: Mapped[Post] = relationship(back_populates="assets")
 

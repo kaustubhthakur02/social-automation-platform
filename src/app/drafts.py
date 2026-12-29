@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.ai import PROVIDER, AiError
@@ -77,6 +77,12 @@ def brand_of(business: Business) -> Brand:
 def save_draft(db: Session, post: Post, post_text: PostText, rules: Rules) -> None:
     clear(db, post, *TEXT_KINDS)
     version = working_version(post)
+    # Slides drawn from the old text are wrong now. Uploaded images and the photos stay
+    db.execute(
+        delete(GeneratedAsset).where(
+            GeneratedAsset.post_id == post.id, GeneratedAsset.version == version, GeneratedAsset.drawn
+        )
+    )
     texts = [
         (AssetKind.SLIDE_TEXT, position, f"{slide.headline}\n{slide.body}")
         for position, slide in enumerate(post_text.slides, start=1)

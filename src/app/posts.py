@@ -1,4 +1,4 @@
-"""Admin pages to plan posts, write them with the AI, add images and ask for approval. The login protects them."""
+"""Admin pages to plan posts, write them with the AI, make the slides and ask for approval. The login protects them."""
 
 from datetime import UTC, date, datetime, time
 from typing import Annotated
@@ -17,12 +17,22 @@ from app.content import (
     ContentError,
     assets_of,
     clear,
+    make_slides,
+    photos_of,
     save_content,
     set_status,
+    slides_of,
 )
 from app.database import get_db
 from app.drafts import DraftError, can_write, write_draft
-from app.images import MAX_UPLOAD_MB, ImageError, store
+from app.images import (
+    MAX_UPLOAD_MB,
+    ImageError,
+    file_order,
+    read_upload,
+    store,
+    store_photo,
+)
 from app.models import (
     MAX_ROUNDS,
     AssetKind,
@@ -203,7 +213,7 @@ def update_post(post_id: int, request: Request, db: Db, form: FormData):
 def show_post(
     request: Request, db: Session, post_id: int, message: str = "", status_code: int = 200, typed: dict | None = None
 ):
-    """typed: the captions from a form that couldn't be saved, so they aren't lost."""
+    """typed: the captions or slides from a form that couldn't be saved, so they aren't lost."""
     post = db.get(Post, post_id)
     if post is None:
         raise HTTPException(status_code=404, detail="Post not found")
@@ -212,7 +222,7 @@ def show_post(
     def content(kind: AssetKind) -> list:
         # Once we have asked, show exactly the version we asked about
         if post.status in EDITABLE or not post.approvals:
-            return assets_of(post, kind)
+            return slides_of(post) if kind == AssetKind.SLIDE else assets_of(post, kind)
         return [a for a in post.assets if a.kind == kind and a.version == post.approvals[-1].round]
 
     captions = {
@@ -229,7 +239,8 @@ def show_post(
         "changeable": post.status in CHANGEABLE and post.type in MAX_IMAGES,
         "slides": [a.text.split("\n", 1) for a in content(AssetKind.SLIDE_TEXT)],
         "images": [a.file_url for a in content(AssetKind.SLIDE)],
-        "captions": captions | (typed or {}),
+        "photos": photos_of(post),
+        "captions": captions,
         "max_images": MAX_IMAGES.get(post.type),
         "max_mb": MAX_UPLOAD_MB,
         "answers": [a for a in post.approvals if a.decision],
@@ -237,7 +248,7 @@ def show_post(
         "link": approval_link(asking) if asking else None,
         "link_is_local": any(host in settings.public_url for host in ("127.0.0.1", "localhost")),
         "cost": db.scalar(select(func.sum(UsageRecord.cost_usd)).where(UsageRecord.post_id == post.id)),
-    }
+    } | (typed or {})
     headers = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}  # the page can show an approve link
     return templates.TemplateResponse(request, "post_detail.html", context, status_code=status_code, headers=headers)
 
@@ -276,13 +287,50 @@ def update_content(
     try:
         if len(files) > max(MAX_IMAGES.values()):
             raise ImageError(f"Choose at most {max(MAX_IMAGES.values())} images.")
-        limit = MAX_UPLOAD_MB * 1024 * 1024 + 1  # one byte more shows that it is too large
-        urls = store([(file.filename, file.file.read(limit)) for file in files])
+        urls = store([(file.filename, read_upload(file)) for file in files])
         save_content(db, post_id, instagram, facebook, urls)
     except (ImageError, ContentError) as error:
         db.rollback()
         message = f"Nothing was saved. {error}" + (" Choose the images again." if files else "")
-        return show_post(request, db, post_id, message, 422, {"instagram": instagram, "facebook": facebook})
+        typed = {"captions": {"instagram": instagram, "facebook": facebook}}
+        return show_post(request, db, post_id, message, 422, typed)
+    return back_to(post_id)
+
+
+async def photos_by_slide(request: Request) -> dict[int, UploadFile]:
+    """The files of photo_1, photo_2 and so on. One shared name can't work: FastAPI skips inputs without a file."""
+    form = await request.form()  # already read by FastAPI, not read twice
+    files = {n: form.get(f"photo_{n}") for n in range(1, max(MAX_IMAGES.values()) + 1)}
+    return {n: file for n, file in files.items() if getattr(file, "filename", None)}
+
+
+@router.post("/{post_id}/slides")
+def update_slides(
+    post_id: int,
+    request: Request,
+    db: Db,
+    single: Annotated[dict[int, UploadFile], Depends(photos_by_slide)],
+    headline: Annotated[list[str] | None, Form()] = None,
+    body: Annotated[list[str] | None, Form()] = None,
+    no_photo: Annotated[list[int] | None, Form()] = None,
+    photos: Annotated[list[UploadFile] | None, File()] = None,
+):
+    """photos are for all slides, in file name order. photo_2 is only for slide 2."""
+    texts = list(zip(headline or [], body or [], strict=False))
+    many = sorted((file for file in photos or [] if file.filename), key=lambda file: file_order(file.filename))
+    try:
+        if len(many) > len(texts):
+            raise ImageError(f"Choose at most {len(texts)} photos, one for each slide.")
+        # One at a time: phone photos are large in memory
+        urls = [store_photo(file.filename, read_upload(file)) for file in many]
+        # With fewer photos than slides, they are used again in the same order
+        chosen = {n: urls[(n - 1) % len(urls)] for n in range(1, len(texts) + 1)} if urls else {}
+        chosen |= {n: store_photo(file.filename, read_upload(file)) for n, file in single.items()}
+        make_slides(db, post_id, texts, chosen, set(no_photo or []))
+    except (ImageError, ContentError) as error:
+        db.rollback()
+        message = f"Nothing was saved. {error}" + (" Choose the photos again." if many or single else "")
+        return show_post(request, db, post_id, message, 422, {"slides": texts} if texts else None)
     return back_to(post_id)
 
 

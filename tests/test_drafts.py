@@ -189,7 +189,7 @@ def test_single_image(client, db, ai, planned):
     assert "it must be exactly 1" in ai.requests[1] and "single-image post" in ai.instructions
     assert planned.status is PostStatus.PLANNED and texts(db) == ["Point 1\nBrush twice a day."]
     page = client.get(f"/posts/{planned.id}").text
-    assert "Single image" in page and "Text on the image" in page
+    assert "Single image" in page and "Make the image" in page
 
 
 def test_monthly_limit(client, db, ai, planned):
@@ -247,3 +247,15 @@ def test_login_and_missing_post(anonymous, client, post):
 
 def test_missing_post_cannot_be_written(client):
     assert client.post("/posts/999999/write").status_code == 404
+
+
+def test_writing_again_removes_only_drawn_slides(client, db, ai, planned):
+    for position, drawn in ((1, True), (2, False)):
+        url = f"/media/{str(position) * 32}.jpg"
+        db.add(GeneratedAsset(post=planned, kind=AssetKind.SLIDE, position=position, file_url=url, drawn=drawn))
+    db.add(GeneratedAsset(post=planned, kind=AssetKind.PHOTO, file_url=f"/media/{'3' * 32}.jpg"))
+    db.commit()
+    ai.answers = [GOOD]
+    write(client, db, planned)
+    kinds = [(a.kind, a.drawn) for a in planned.assets if a.file_url]
+    assert sorted(kinds) == [(AssetKind.PHOTO, False), (AssetKind.SLIDE, False)]

@@ -1,0 +1,30 @@
+{% extends "admin.html" %}
+{% block title %}{{ business.name }}: logo and colours{% endblock %}
+{% block content %}
+<style>
+ .look{display:flex;flex-wrap:wrap;gap:32px} .look form{flex:1 1 320px} .sample{width:320px;max-width:100%;border-radius:10px;display:block}
+ .logo{max-width:160px;max-height:110px;padding:10px;border-radius:8px;background:#cbd5e1;display:block;margin:6px 0}
+ .field input[type=color]{width:72px;height:40px;padding:3px;display:block}
+</style>
+<h1>{{ business.name }}: logo and colours</h1>
+<p class="hint">Used on every new slide. Slides that are already made don't change: open the post and make them again.</p>
+{% if message %}<p class="error" role="alert">{{ message }}</p>{% endif %}
+<div class="look">
+<form method="post" enctype="multipart/form-data">
+ <div class="field">
+  <label for="logo">Logo</label>
+  {% if logo %}<img class="logo" src="{{ logo }}" alt="Logo now">
+  <label style="font-weight:400"><input type="checkbox" name="remove_logo" value="1"> Remove it</label>{% endif %}
+  <input id="logo" type="file" name="logo" accept="image/png,image/jpeg,image/webp">
+  <p class="hint">A PNG with a transparent background looks best. Without a logo, slides show the client's name.</p>
+ </div>
+ {% for name, label, value in colours %}
+ <div class="field"><label for="{{ name }}">{{ label }}</label><input id="{{ name }}" type="color" name="{{ name }}" value="{{ value }}"></div>
+ {% endfor %}
+ <p class="hint">If the text can't be read on the dark colour, slides use white or black text instead.</p>
+ <button class="main">Save</button>
+</form>
+<div><b>Sample slide</b><img class="sample" src="/clients/{{ business.id }}/sample.jpg?v={{ changed }}" alt="Sample slide in this client's colours"></div>
+</div>
+<p><a href="/clients">Back to clients</a></p>
+{% endblock %}

@@ -50,11 +50,37 @@
 <p class="hint">Reels can't be written or uploaded yet.</p>
 {% endif %}
 
+{% if slides and changeable %}
+<h2>{{ "Slide" if slides|length == 1 else "Slides" }}</h2>
+<form method="post" action="/posts/{{ post.id }}/slides" enctype="multipart/form-data" data-busy="Making, a few seconds...">
+ <div class="field">
+  <label for="photos">{{ "Photo" if slides|length == 1 else "Photos for all slides" }}</label>
+  <input id="photos" type="file" name="photos" accept="image/jpeg,image/png,image/webp"{% if slides|length > 1 %} multiple{% endif %}>
+  <p class="hint">Any shape, up to {{ max_mb }} MB{% if slides|length > 1 %} each. Used in file name order, and again from the first if there are fewer than {{ slides|length }}{% endif %}. Without a photo, the background is the brand colour.</p>
+ </div>
+ {% for headline, body in slides %}
+ {% set n = loop.index %}
+ <div class="box">
+  <div class="field"><label for="headline-{{ n }}">{% if slides|length > 1 %}{{ n }}. {% endif %}Headline</label>
+  <input id="headline-{{ n }}" name="headline" value="{{ headline }}" required></div>
+  <div class="field"><label for="body-{{ n }}">Text</label>
+  <textarea id="body-{{ n }}" name="body" rows="2">{{ body }}</textarea></div>
+  {% if photos[n] %}<div class="images"><img src="{{ photos[n] }}" alt="Photo of slide {{ n }}"></div>
+  <label><input type="checkbox" name="no_photo" value="{{ n }}"> Remove this photo</label>{% endif %}
+  {% if slides|length > 1 %}<div><label for="photo-{{ n }}">{{ "Another photo" if photos[n] else "Photo" }} for this slide only</label>
+  <input id="photo-{{ n }}" type="file" name="photo_{{ n }}" accept="image/jpeg,image/png,image/webp"></div>{% endif %}
+ </div>
+ {% endfor %}
+ <button class="{{ '' if images else 'main' }}">{{ ("Make again" if images else "Make the image") if slides|length == 1 else ("Make the slides again" if images else "Make slides") }}</button>
+ <p class="hint">This saves the text and photos above, not the captions below. <a href="/clients/{{ post.business_id }}/look">Change the logo or colours</a></p>
+</form>
+{% else %}
 {% for headline, body in slides %}
 {% if loop.first %}<h2>{{ "Text on the image" if slides|length == 1 else "Text on the slides" }}</h2>
 {% endif %}
 <div class="field"><b>{% if slides|length > 1 %}{{ loop.index }}. {% endif %}{{ headline }}</b><br>{{ body }}</div>
 {% endfor %}
+{% endif %}
 
 {% if images %}
 <h2>{{ "Image" if images|length == 1 else "Images" }}</h2>
@@ -62,10 +88,10 @@
 {% endif %}
 
 {% if changeable %}
-<h2>{{ "Images and captions" if not images else "Change images and captions" }}</h2>
+<h2>Captions and finished images</h2>
 <form method="post" action="/posts/{{ post.id }}/content" enctype="multipart/form-data" data-busy="Saving...">
  <div class="field">
-  <label for="images">{{ "Image" if max_images == 1 else "Images" }}</label>
+  <label for="images">Upload {{ "a finished image" if max_images == 1 else "finished images" }} instead (optional)</label>
   <input id="images" type="file" name="images" accept="image/jpeg,image/png,image/webp"{% if max_images > 1 %} multiple{% endif %}>
   <p class="hint">Best size: 1080 x 1350. JPG or PNG, up to {{ max_mb }} MB{% if max_images > 1 %} each, 2 to {{ max_images }} images. They are put in file name order: slide_1, slide_2, slide_3{% endif %}.{% if images %} Leave empty to keep the images above.{% endif %}</p>
  </div>
@@ -78,7 +104,7 @@
   <textarea id="facebook" name="facebook" rows="9">{{ captions.facebook }}</textarea>
   <p class="hint">Leave empty to use the Instagram caption.</p>
  </div>
- <button class="{{ '' if post.status.value == 'prepared' else 'main' }}">Save</button>
+ <button class="{{ '' if post.status.value == 'prepared' else 'main' }}">Save captions and images</button>
 </form>
 {% if post.status.value == "prepared" %}
 <div class="box info">
